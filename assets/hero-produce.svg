@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 650" fill="none">
+ <defs>
+  <linearGradient id="bg" x1="74" y1="70" x2="740" y2="610" gradientUnits="userSpaceOnUse"><stop stop-color="#EAF0DD"/><stop offset="1" stop-color="#D6E5C4"/></linearGradient>
+  <linearGradient id="basket" x1="270" y1="330" x2="600" y2="600" gradientUnits="userSpaceOnUse"><stop stop-color="#C68E54"/><stop offset="1" stop-color="#8F5B31"/></linearGradient>
+  <linearGradient id="tomato" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#F36F50"/><stop offset="1" stop-color="#B9352B"/></linearGradient>
+  <linearGradient id="leaf" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#6C9D50"/><stop offset="1" stop-color="#244F37"/></linearGradient>
+  <linearGradient id="orange" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FFD47A"/><stop offset="1" stop-color="#E58A31"/></linearGradient>
+  <filter id="shadow" x="130" y="60" width="590" height="580" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="18"/></filter>
+ </defs>
+ <rect x="14" y="14" width="792" height="622" rx="46" fill="url(#bg)"/>
+ <circle cx="637" cy="157" r="100" fill="#F5D88D" opacity=".7"/>
+ <circle cx="173" cy="463" r="82" fill="#BED2A8" opacity=".55"/>
+ <path d="M81 528c98-92 147-63 221-15 70 46 119 32 181-11 68-48 154-70 257 20v83H81v-77Z" fill="#C8DAB4" opacity=".7"/>
+ <ellipse cx="420" cy="548" rx="236" ry="39" fill="#547447" opacity=".2" filter="url(#shadow)"/>
+ <!-- leafy greens -->
+ <g transform="translate(245 115)">
+  <path d="M106 255C-4 187 4 62 115 5c55 82 56 166-9 250Z" fill="url(#leaf)"/>
+  <path d="M112 246C52 162 57 75 115 14" stroke="#BCD19D" stroke-width="5" stroke-linecap="round"/>
+  <path d="M110 172 52 112M110 205l65-75M101 138l-5-77" stroke="#BCD19D" stroke-width="3" stroke-linecap="round"/>
+  <path d="M154 247C102 144 155 39 271 19c22 95-14 174-117 228Z" fill="#477B43"/>
+  <path d="M155 241c33-83 70-151 110-214" stroke="#B7CC91" stroke-width="5" stroke-linecap="round"/>
+  <path d="m201 164 55-63m-78 96-43-21" stroke="#B7CC91" stroke-width="3" stroke-linecap="round"/>
+  <path d="M86 261C-3 211-30 121 15 55c70 35 114 109 71 206Z" fill="#83A75A"/>
+  <path d="M88 253 23 66" stroke="#D6E2B5" stroke-width="4" stroke-linecap="round"/>
+ </g>
+ <!-- carrot -->
+ <g transform="translate(490 152) rotate(22)">
+  <path d="M41 77c-7-34-1-70 20-77 20 26 21 54 10 81" fill="#527A3C"/>
+  <path d="M25 57c-1-28 6-45 27-56 8 28 4 51-12 67" fill="#739B4A"/>
+  <path d="M15 49c-4 17-6 33-3 51 4 28 23 106 35 150 8 29 26 29 36 1 16-47 35-119 36-153 1-24-5-41-19-55-24 18-60 18-85 6Z" fill="#E78A3D"/>
+  <path d="M30 77c20 15 43 16 66 1M40 118c16 9 32 10 48 1M49 160c10 5 20 5 30 0" stroke="#F6BD75" stroke-width="4" stroke-linecap="round"/>
+ </g>
+ <!-- tomatoes -->
+ <g>
+  <circle cx="273" cy="390" r="71" fill="url(#tomato)"/>
+  <circle cx="354" cy="367" r="62" fill="#E4503D"/>
+  <circle cx="318" cy="445" r="58" fill="#D94335"/>
+  <path d="m270 316 10 28 28-13-18 29-28-13 13 27-33-14 17-26-14-18 25 10Z" fill="#496E36"/>
+  <path d="m351 310 8 24 25-9-16 24-25-10 10 24-29-14 15-22-12-16 24 8Z" fill="#547B3E"/>
+ </g>
+ <!-- citrus -->
+ <g>
+  <circle cx="515" cy="385" r="69" fill="url(#orange)"/>
+  <circle cx="594" cy="420" r="56" fill="#F2A847"/>
+  <path d="M513 313c9-19 28-24 43-17-9 8-20 15-43 17Z" fill="#4C783D"/>
+  <path d="M513 385c0-26 2-48 7-65" stroke="#FFE7B5" stroke-width="3" opacity=".6"/>
+ </g>
+ <!-- basket -->
+ <path d="M235 390c20-9 46-17 81-18 91-4 215 8 284 30l-47 171c-8 29-29 43-59 43H321c-30 0-52-15-59-44l-27-182Z" fill="url(#basket)"/>
+ <path d="M250 425c94 30 245 34 331 5M260 474c92 28 224 30 306 4M278 522c81 22 188 24 270 3" stroke="#E5B77C" stroke-width="9" stroke-linecap="round" opacity=".8"/>
+ <path d="M233 400c-22-64 9-111 70-123 52-10 95 23 104 75" stroke="#8D5D36" stroke-width="17" stroke-linecap="round"/>
+ <path d="M233 400c-22-64 9-111 70-123 52-10 95 23 104 75" stroke="#D4A16A" stroke-width="7" stroke-linecap="round"/>
+ <path d="M528 414c4-57 44-92 89-84 36 7 57 38 52 75" stroke="#8D5D36" stroke-width="16" stroke-linecap="round"/>
+ <path d="M528 414c4-57 44-92 89-84 36 7 57 38 52 75" stroke="#D4A16A" stroke-width="6" stroke-linecap="round"/>
+ <path d="M226 397c115 44 268 51 384 8" stroke="#ECCB9C" stroke-width="9" stroke-linecap="round"/>
+ <!-- small decorative labels -->
+ <g font-family="Arial,sans-serif" font-weight="700">
+  <rect x="62" y="78" width="178" height="42" rx="21" fill="#fff" opacity=".9"/>
+  <circle cx="87" cy="99" r="6" fill="#5F8548"/><text x="103" y="104" font-size="12" fill="#35543A" letter-spacing="1">FRESH &amp; LOCAL</text>
+  <rect x="576" y="535" width="166" height="43" rx="21" fill="#fff" opacity=".9"/>
+  <text x="603" y="562" font-size="12" fill="#35543A" letter-spacing=".7">MADE FOR HOME</text>
+ </g>
+</svg>

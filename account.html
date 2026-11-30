@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta name="theme-color" content="#1f3b2d" />
+<meta name="description" content="Sign in or create your Olive Box customer account." />
+<title>My Olive Box Account</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<main class="auth-page customer-auth-page">
+ <section class="auth-story" aria-label="Olive Box customer account introduction">
+  <a class="auth-brand" href="./" aria-label="Olive Box storefront"><span class="brand-mark">O</span><span><strong>Olive Box</strong><small>GOOD FOOD, CLOSER TO HOME</small></span></a>
+  <div class="auth-story-content">
+   <div class="auth-kicker"><span class="auth-kicker-dot"></span> YOUR HOUSEHOLD FOOD COMPANION</div>
+   <h1>Good food,<br><em>made personal.</em></h1>
+   <p>Keep your household details close, make repeat orders easier and follow every Olive Box delivery from one simple account.</p>
+   <div class="auth-story-foot"><span class="auth-leaf">✳</span><span>Thoughtfully sourced for your home.<br>Delivered with care by Apere.</span></div>
+  </div>
+  <div class="auth-story-bottom"><span>OLIVE BOX × APERE</span><span>CUSTOMER ACCOUNT</span></div>
+ </section>
+ <section class="auth-panel">
+  <div class="auth-mobile-brand"><span class="brand-mark">O</span><span><strong>Olive Box</strong><small>YOUR CUSTOMER ACCOUNT</small></span></div>
+  <div class="auth-card-wrap" id="accountContent"></div>
+  <div class="auth-panel-footer"><span>© <span id="year"></span> Olive Box</span><a href="./">Back to shopping</a></div>
+ </section>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="customer-auth.js"></script>
+</body>
+</html>
