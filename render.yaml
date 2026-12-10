@@ -7,7 +7,7 @@ services:
     name: olivebox-apere
     runtime: node
     region: frankfurt
-    plan: starter
+    plan: free
     buildCommand: npm install
     startCommand: npm start
     healthCheckPath: /api/health
@@ -33,5 +33,5 @@ databases:
     databaseName: olivebox_apere
     user: olivebox_apere
     region: frankfurt
-    plan: basic-256mb
+    plan: free
     ipAllowList: []
