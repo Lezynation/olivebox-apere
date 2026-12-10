@@ -1,0 +1,37 @@
+# Render Blueprint for Olive Box × Apere.
+# This creates one Node web service and one private managed PostgreSQL database.
+# Attach both customer and operations custom domains to the web service later.
+
+services:
+  - type: web
+    name: olivebox-apere
+    runtime: node
+    region: frankfurt
+    plan: starter
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: olivebox-apere-db
+          property: connectionString
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: BOOTSTRAP_ADMIN_EMAIL
+        sync: false
+      - key: BOOTSTRAP_ADMIN_PASSWORD
+        sync: false
+      - key: BOOTSTRAP_ADMIN_NAME
+        value: Olive Box Administrator
+
+databases:
+  - name: olivebox-apere-db
+    databaseName: olivebox_apere
+    user: olivebox_apere
+    region: frankfurt
+    plan: basic-256mb
+    ipAllowList: []

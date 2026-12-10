@@ -1,31 +1,37 @@
 const fmt = n => new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:0}).format(Number(n||0));
 const icons = {Staples:'🌾',Vegetables:'🥬',Fruits:'🍊',Protein:'🥚',Essentials:'🧂',Other:'🛒'};
-const seedProducts = [
- {id:1,name:'Rice',category:'Staples',unit:'kg',price:5500,stock:'Available',source:'To be assigned',active:true},
- {id:2,name:'Beans',category:'Staples',unit:'kg',price:4500,stock:'Available',source:'To be assigned',active:true},
- {id:3,name:'Garri',category:'Staples',unit:'kg',price:2500,stock:'Available',source:'To be assigned',active:true},
- {id:4,name:'Tomatoes',category:'Vegetables',unit:'basket',price:3500,stock:'Available',source:'To be assigned',active:true},
- {id:5,name:'Pepper',category:'Vegetables',unit:'pack',price:1800,stock:'Available',source:'To be assigned',active:true},
- {id:6,name:'Onions',category:'Vegetables',unit:'pack',price:2500,stock:'Available',source:'To be assigned',active:true},
- {id:7,name:'Banana',category:'Fruits',unit:'bunch',price:3000,stock:'Available',source:'To be assigned',active:true},
- {id:8,name:'Oranges',category:'Fruits',unit:'pack',price:2500,stock:'Available',source:'To be assigned',active:true},
- {id:9,name:'Eggs',category:'Protein',unit:'crate',price:6500,stock:'Available',source:'To be assigned',active:true},
- {id:10,name:'Chicken',category:'Protein',unit:'kg',price:9000,stock:'Available',source:'To be assigned',active:true},
- {id:11,name:'Vegetable oil',category:'Essentials',unit:'litre',price:6500,stock:'Available',source:'To be assigned',active:true},
- {id:12,name:'Salt',category:'Essentials',unit:'pack',price:800,stock:'Available',source:'To be assigned',active:true}
-];
-const state = {products:[],suppliers:[],orders:[],cart:{},deliveryFee:1500,customerSearch:'',category:'All',budget:30000,suggestion:[],trackPhone:'',trackResults:[],customerTab:'shop',adminTab:'overview'};
-function load(){
- try{
-  let d=JSON.parse(localStorage.getItem('apere-olivebox-v2')||'null');
-  if(!d){const old=JSON.parse(localStorage.getItem('olivebox-admin-v1')||'{}');d={products:old.products||seedProducts,suppliers:old.suppliers||[],orders:old.orders||[],deliveryFee:1500};}
-  state.products=Array.isArray(d.products)?d.products:seedProducts;
-  state.suppliers=Array.isArray(d.suppliers)?d.suppliers:[];
-  state.orders=Array.isArray(d.orders)?d.orders:[];
-  state.deliveryFee=Number(d.deliveryFee??1500);
- }catch(e){state.products=seedProducts;state.suppliers=[];state.orders=[];state.deliveryFee=1500;}
+const state = {products:[],suppliers:[],orders:[],cart:{},deliveryFee:0,deliveryFeeConfigured:false,customerSearch:'',category:'All',budget:30000,suggestion:[],trackPhone:'',trackResults:[],customerTab:'shop',adminTab:'overview'};
+let staffUser = null;
+let persistedState = {products:[],suppliers:[],orders:[],deliveryFee:0,deliveryFeeConfigured:false};
+async function load(){
+ const data=await OBAPI.request('/api/admin/state');
+ state.products=Array.isArray(data.products)?data.products:[];
+ state.suppliers=Array.isArray(data.suppliers)?data.suppliers:[];
+ state.orders=Array.isArray(data.orders)?data.orders:[];
+ state.deliveryFee=Number(data.deliveryFee??0);
+ state.deliveryFeeConfigured=!!data.deliveryFeeConfigured;
+ persistedState=JSON.parse(JSON.stringify({products:state.products,suppliers:state.suppliers,orders:state.orders,deliveryFee:state.deliveryFee,deliveryFeeConfigured:state.deliveryFeeConfigured}));
 }
-function save(){localStorage.setItem('apere-olivebox-v2',JSON.stringify({products:state.products,suppliers:state.suppliers,orders:state.orders,deliveryFee:state.deliveryFee}));}
+let saveQueue=Promise.resolve();
+function changedRecords(current, previous){
+ return current.filter(item=>{const old=previous.find(x=>String(x.id)===String(item.id));return !old||JSON.stringify(old)!==JSON.stringify(item);});
+}
+function save(){
+ const delta={
+  products:changedRecords(state.products,persistedState.products),
+  suppliers:changedRecords(state.suppliers,persistedState.suppliers),
+  orders:changedRecords(state.orders,persistedState.orders),
+  deliveryFee:state.deliveryFee,
+  updateDeliveryFee:!persistedState.deliveryFeeConfigured||Number(state.deliveryFee)!==Number(persistedState.deliveryFee)
+ };
+ if(!delta.products.length&&!delta.suppliers.length&&!delta.orders.length&&!delta.updateDeliveryFee)return saveQueue;
+ saveQueue=saveQueue.catch(()=>{}).then(async()=>{
+  await OBAPI.request('/api/admin/state',{method:'PUT',body:delta});
+  for(const key of ['products','suppliers','orders']){for(const item of delta[key]){const index=persistedState[key].findIndex(x=>String(x.id)===String(item.id));if(index>=0)persistedState[key][index]=JSON.parse(JSON.stringify(item));else persistedState[key].push(JSON.parse(JSON.stringify(item)));}}
+  if(delta.updateDeliveryFee){persistedState.deliveryFee=Number(state.deliveryFee);persistedState.deliveryFeeConfigured=true;state.deliveryFeeConfigured=true;}
+ }).catch(error=>{toast(`Save failed: ${error.message||'Please try again.'}`);});
+ return saveQueue;
+}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2300);}
 function activeProducts(){return state.products.filter(p=>p.active!==false&&p.stock!=='Unavailable');}
@@ -34,65 +40,35 @@ function cartItems(){return Object.entries(state.cart).map(([id,qty])=>{const p=
 function cartSubtotal(){return cartItems().reduce((a,x)=>a+x.subtotal,0);}
 function cartCount(){return cartItems().reduce((a,x)=>a+x.qty,0);}
 function cartTotal(){return cartSubtotal()+(cartCount()?state.deliveryFee:0);}
-function header(){return `<header class="topbar admin-topbar"><a class="brand" href="./" aria-label="Olive Box"><div class="brand-mark">O</div><div><div class="brand-name">Olive Box</div><div class="brand-sub">Operations workspace</div></div></a><div class="top-right"><span class="demo-label">Staff preview · Local data</span><div class="admin-user"><div class="admin-avatar">OB</div><div><strong>Operations team</strong><small>Apere fulfilment</small></div></div><button class="btn small signout-btn" onclick="logoutStaff()" type="button">Sign out</button></div></header>`;}
+function header(){const name=esc(staffUser?.name||staffUser?.email||'Operations team');const role=esc(staffUser?.role==='admin'?'Administrator':'Staff');return `<header class="topbar admin-topbar"><a class="brand" href="./" aria-label="Olive Box"><div class="brand-mark">O</div><div><div class="brand-name">Olive Box</div><div class="brand-sub">Operations workspace</div></div></a><div class="top-right"><span class="demo-label">Live workspace</span><div class="admin-user"><div class="admin-avatar">OB</div><div><strong>${name}</strong><small>${role} · Apere fulfilment</small></div></div><button class="btn small signout-btn" onclick="logoutStaff()" type="button">Sign out</button></div></header>`;}
 function goAdminTab(tab){state.adminTab=tab;render();}
-const DEMO_STAFF = { email: 'staff@olivebox.ng', password: 'OliveBoxDemo26!' };
-const STAFF_SESSION_KEY = 'olivebox-staff-demo-session';
-function staffSession(){
- try{return JSON.parse(sessionStorage.getItem(STAFF_SESSION_KEY)||'null');}catch(e){return null;}
-}
-function isStaffAuthenticated(){return !!staffSession();}
-function renderLogin(){
+function staffSession(){return staffUser;}
+function isStaffAuthenticated(){return !!staffUser&&['staff','admin'].includes(staffUser.role);}
+function renderLogin(message=''){
  document.getElementById('app').innerHTML = `
  <main class="auth-page">
   <section class="auth-story" aria-label="Olive Box operations introduction">
-   <a class="auth-brand" href="./" aria-label="Olive Box customer storefront"><span class="brand-mark">O</span><span><strong>Olive Box</strong><small>GOOD FOOD, CLOSER TO HOME</small></span></a>
-   <div class="auth-story-content">
-    <div class="auth-kicker"><span class="auth-kicker-dot"></span> TEAM WORKSPACE</div>
-    <h1>Good operations<br><em>make good food</em><br>happen.</h1>
-    <p>One calm place to manage customer orders, product availability, supply sources and Apere fulfilment.</p>
-    <div class="auth-story-foot"><span class="auth-leaf">✳</span><span>Source with care. Pack with consistency.<br>Deliver with confidence.</span></div>
-   </div>
+   <a class="auth-brand" href="./" aria-label="Olive Box"><span class="brand-mark">O</span><span><strong>Olive Box</strong><small>GOOD FOOD, CLOSER TO HOME</small></span></a>
+   <div class="auth-story-content"><div class="auth-kicker"><span class="auth-kicker-dot"></span> TEAM WORKSPACE</div><h1>Good operations<br><em>make good food</em><br>happen.</h1><p>One secure place to manage customer orders, product availability, supply sources and Apere fulfilment.</p><div class="auth-story-foot"><span class="auth-leaf">✳</span><span>Source with care. Pack with consistency.<br>Deliver with confidence.</span></div></div>
    <div class="auth-story-bottom"><span>OLIVE BOX × APERE</span><span>INTERNAL OPERATIONS</span></div>
   </section>
-  <section class="auth-panel">
-   <div class="auth-mobile-brand"><span class="brand-mark">O</span><span><strong>Olive Box</strong><small>TEAM WORKSPACE</small></span></div>
-   <div class="auth-card-wrap">
-    <div class="auth-overline">WELCOME BACK</div>
-    <h2>Sign in to your workspace</h2>
-    <p class="auth-subtitle">Enter your staff details to continue to Olive Box operations.</p>
-    <form id="staffLoginForm" class="auth-form" novalidate>
-     <div class="field"><label for="staffEmail">Work email</label><input id="staffEmail" name="email" type="email" autocomplete="username" placeholder="name@olivebox.ng" required></div>
-     <div class="field"><label for="staffPassword">Password</label><div class="password-wrap"><input id="staffPassword" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required><button type="button" class="password-toggle" id="togglePassword" aria-label="Show password">Show</button></div></div>
-     <div id="loginError" class="auth-error" role="alert" hidden></div>
-     <button class="btn primary auth-submit" type="submit">Sign in <span aria-hidden="true">→</span></button>
-    </form>
+  <section class="auth-panel"><div class="auth-mobile-brand"><span class="brand-mark">O</span><span><strong>Olive Box</strong><small>TEAM WORKSPACE</small></span></div>
+   <div class="auth-card-wrap"><div class="auth-overline">STAFF ACCESS</div><h2>Sign in to your workspace</h2><p class="auth-subtitle">Use the staff account issued by your workspace administrator.</p>
+    <form id="staffLoginForm" class="auth-form" novalidate><div class="field"><label for="staffEmail">Work email</label><input id="staffEmail" name="email" type="email" autocomplete="username" placeholder="name@olivebox.ng" required></div><div class="field"><label for="staffPassword">Password</label><div class="password-wrap"><input id="staffPassword" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required><button type="button" class="password-toggle" id="togglePassword" aria-label="Show password">Show</button></div></div><div id="loginError" class="auth-error" role="alert" ${message?'':'hidden'}>${esc(message)}</div><button class="btn primary auth-submit" type="submit">Sign in <span aria-hidden="true">→</span></button></form>
     <div class="auth-help"><span class="auth-help-icon">i</span><span>Need access? Contact your Olive Box workspace administrator.</span></div>
-    <div class="auth-demo"><div class="auth-demo-heading"><span>DEMO ACCESS</span><span class="pill amber">Prototype only</span></div><div class="auth-demo-row"><span>Email</span><code>staff@olivebox.ng</code><button type="button" onclick="copyDemo('email')" aria-label="Copy demo email">Copy</button></div><div class="auth-demo-row"><span>Password</span><code>OliveBoxDemo26!</code><button type="button" onclick="copyDemo('password')" aria-label="Copy demo password">Copy</button></div></div>
-    <p class="auth-legal">This demonstration sign-in is a front-end preview gate. It is not production authentication or access control.</p>
-   </div>
-   <div class="auth-panel-footer"><span>© ${new Date().getFullYear()} Olive Box</span><span>Secure staff access · Preview environment</span></div>
+   </div><div class="auth-panel-footer"><span>© ${new Date().getFullYear()} Olive Box</span><span>Authorised staff only</span></div>
   </section>
  </main>`;
  const form=document.getElementById('staffLoginForm');
- form.addEventListener('submit',e=>{
-  e.preventDefault();
-  const fd=new FormData(form), email=String(fd.get('email')||'').trim().toLowerCase(), password=String(fd.get('password')||'');
-  const error=document.getElementById('loginError');
-  if(email===DEMO_STAFF.email&&password===DEMO_STAFF.password){
-   sessionStorage.setItem(STAFF_SESSION_KEY,JSON.stringify({email,role:'Operations',signedInAt:Date.now()}));
-   state.adminTab='overview';render();return;
-  }
-  error.hidden=false;error.textContent='Those sign-in details did not match. Please try the demo credentials shown below.';
-  document.getElementById('staffPassword').value='';
+ form.addEventListener('submit',async e=>{
+  e.preventDefault();const fd=new FormData(form),email=String(fd.get('email')||'').trim().toLowerCase(),password=String(fd.get('password')||''),error=document.getElementById('loginError'),button=form.querySelector('[type="submit"]');
+  error.hidden=true;button.disabled=true;button.textContent='Signing in…';
+  try{const result=await OBAPI.request('/api/auth/staff/login',{method:'POST',body:{email,password}});staffUser=result.user;await load();state.adminTab='overview';render();}
+  catch(err){error.hidden=false;error.textContent=err.message||'Unable to sign in. Check your details and try again.';document.getElementById('staffPassword').value='';button.disabled=false;button.innerHTML='Sign in <span aria-hidden="true">→</span>';}
  });
- document.getElementById('togglePassword').addEventListener('click',()=>{
-  const input=document.getElementById('staffPassword'),btn=document.getElementById('togglePassword');
-  const show=input.type==='password';input.type=show?'text':'password';btn.textContent=show?'Hide':'Show';btn.setAttribute('aria-label',show?'Hide password':'Show password');
- });
+ document.getElementById('togglePassword').addEventListener('click',()=>{const input=document.getElementById('staffPassword'),btn=document.getElementById('togglePassword');const show=input.type==='password';input.type=show?'text':'password';btn.textContent=show?'Hide':'Show';btn.setAttribute('aria-label',show?'Hide password':'Show password');});
 }
-function copyDemo(kind){const value=kind==='email'?DEMO_STAFF.email:DEMO_STAFF.password;if(navigator.clipboard?.writeText){navigator.clipboard.writeText(value).then(()=>toast('Demo '+kind+' copied')).catch(()=>toast('Copy unavailable in this browser'));}else toast(value);}
-function logoutStaff(){sessionStorage.removeItem(STAFF_SESSION_KEY);state.adminTab='overview';render();}
+async function logoutStaff(){try{await OBAPI.request('/api/auth/logout',{method:'POST'});}catch(error){console.warn(error);}staffUser=null;state.adminTab='overview';render();}
 function render(){
  const app=document.getElementById('app');
  if(!isStaffAuthenticated()){renderLogin();return;}
@@ -100,10 +76,10 @@ function render(){
  if(state.adminTab==='settings')onSettingsSubmit();
 }
 
-function renderAdmin(){return `<main class="main admin-main-wrap"><div class="admin-shell"><aside class="admin-sidebar"><div class="sidebar-brand"><div class="brand-mark">O</div><div><div class="brand-name">Olive Box</div><div class="brand-sub">Team workspace</div></div></div><div><div class="nav-title">WORKSPACE</div><nav class="admin-nav"><button class="${state.adminTab==='overview'?'active':''}" onclick="goAdminTab('overview')"><span class="nav-glyph">▦</span>Overview</button><button class="${state.adminTab==='orders'?'active':''}" onclick="goAdminTab('orders')"><span class="nav-glyph">▤</span>Orders</button><button class="${state.adminTab==='products'?'active':''}" onclick="goAdminTab('products')"><span class="nav-glyph">◫</span>Catalogue</button><button class="${state.adminTab==='suppliers'?'active':''}" onclick="goAdminTab('suppliers')"><span class="nav-glyph">⌂</span>Supply sources</button><button class="${state.adminTab==='settings'?'active':''}" onclick="goAdminTab('settings')"><span class="nav-glyph">⚙</span>Settings</button></nav></div><div class="admin-sidebar-note"><strong>Apere fulfilment</strong><br>Source with care. Pack with consistency. Deliver with confidence.</div></aside><section class="admin-content"><div class="admin-toolbar"><span class="crumb">Olive Box <span style="color:#c0c8bb">/</span> Operations</span><span class="live-state">Local preview environment</span></div>${state.adminTab==='overview'?adminOverview():state.adminTab==='orders'?adminOrders():state.adminTab==='products'?adminProducts():state.adminTab==='suppliers'?adminSuppliers():adminSettings()}</section></div><footer class="footer"><span>Internal workspace · Olive Box</span><span>Fulfilment operation: Apere</span><span>Preview data is stored in this browser only.</span></footer></main>`;}
+function renderAdmin(){return `<main class="main admin-main-wrap"><div class="admin-shell"><aside class="admin-sidebar"><div class="sidebar-brand"><div class="brand-mark">O</div><div><div class="brand-name">Olive Box</div><div class="brand-sub">Team workspace</div></div></div><div><div class="nav-title">WORKSPACE</div><nav class="admin-nav"><button class="${state.adminTab==='overview'?'active':''}" onclick="goAdminTab('overview')"><span class="nav-glyph">▦</span>Overview</button><button class="${state.adminTab==='orders'?'active':''}" onclick="goAdminTab('orders')"><span class="nav-glyph">▤</span>Orders</button><button class="${state.adminTab==='products'?'active':''}" onclick="goAdminTab('products')"><span class="nav-glyph">◫</span>Catalogue</button><button class="${state.adminTab==='suppliers'?'active':''}" onclick="goAdminTab('suppliers')"><span class="nav-glyph">⌂</span>Supply sources</button><button class="${state.adminTab==='settings'?'active':''}" onclick="goAdminTab('settings')"><span class="nav-glyph">⚙</span>Settings</button></nav></div><div class="admin-sidebar-note"><strong>Apere fulfilment</strong><br>Source with care. Pack with consistency. Deliver with confidence.</div></aside><section class="admin-content"><div class="admin-toolbar"><span class="crumb">Olive Box <span style="color:#c0c8bb">/</span> Operations</span><span class="live-state">Shared operations service</span></div>${state.adminTab==='overview'?adminOverview():state.adminTab==='orders'?adminOrders():state.adminTab==='products'?adminProducts():state.adminTab==='suppliers'?adminSuppliers():adminSettings()}</section></div><footer class="footer"><span>Internal workspace · Olive Box</span><span>Fulfilment operation: Apere</span><span>Orders and catalogue are managed through the shared operations service.</span></footer></main>`;}
 function adminHead(eyebrow,title,sub,action=''){return `<div class="page-head"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p>${sub}</p></div>${action}</div>`;}
 function stat(label,value,note){return `<div class="stat-card"><div class="stat-label">${label}</div><div class="stat-value">${value}</div><div class="stat-note">${note}</div></div>`;}
-function adminOverview(){const revenue=state.orders.filter(o=>o.paymentStatus==='Paid').reduce((a,o)=>a+Number(o.total||0),0),pending=state.orders.filter(o=>!['Delivered','Cancelled'].includes(o.status)).length,received=state.orders.filter(o=>o.status==='Received').length,paid=state.orders.filter(o=>o.paymentStatus==='Paid').length;return adminHead('OPERATIONS SNAPSHOT','A clearer view of the day.','A working overview of customer demand, catalogue readiness and Apere fulfilment.','<button class="btn primary" onclick="goAdminTab(\'orders\')">Open order queue <span>→</span></button>')+`<div class="notice"><strong>Preview environment.</strong> Orders and catalogue changes are stored locally in this browser. Prices are illustrative until confirmed with suppliers. This back office does not yet have staff authentication or a shared cloud database; do not enter real customer data.</div><div class="stats">${stat('Active products',activeProducts().length,'Visible in the customer storefront')}${stat('Customer orders',state.orders.length,'Orders captured in this browser')}${stat('To fulfil',pending,'Not delivered or cancelled')}${stat('Paid order value',fmt(revenue),`${paid} paid order${paid===1?'':'s'}`)}</div><div class="admin-dashboard-grid"><div class="card"><div class="section-head"><div><div class="eyebrow">Latest activity</div><h2>Recent customer orders</h2><p>New orders submitted through Olive Box.</p></div><button class="btn small" onclick="goAdminTab('orders')">View all →</button></div>${state.orders.length?orderTable(state.orders.slice().reverse().slice(0,6)):'<div class="empty"><div style="font-size:30px;margin-bottom:8px">📦</div><strong>No orders yet</strong><br>Customer orders will appear here after checkout.</div>'}</div><div class="card"><div class="section-head"><div><div class="eyebrow">Daily operating rhythm</div><h2>Fulfilment checklist</h2><p>Keep the operation ready for each order.</p></div></div><div class="admin-mini-list">${miniRow('Confirm supplier prices','Before order')}${miniRow('Refresh product availability','Daily')}${miniRow('Review incoming orders',`${received} waiting`)}${miniRow('Confirm delivery capacity','Per delivery window')}${miniRow('Reconcile payments',`${paid} paid`)}</div><div style="background:#f0f4e9;border-radius:13px;padding:14px;margin-top:17px"><div style="font-size:10px;font-weight:850;color:#3f5c3d;margin-bottom:5px">OPERATING PRINCIPLE</div><div style="font-family:Georgia,serif;color:#334b35;font-size:17px;line-height:1.35">Buy against demand. Fulfil with discipline.</div><p class="tiny" style="margin:7px 0 0">Keep inventory exposure low while validating suppliers and delivery flows.</p></div></div></div>`;}
+function adminOverview(){const revenue=state.orders.filter(o=>o.paymentStatus==='Paid').reduce((a,o)=>a+Number(o.total||0),0),pending=state.orders.filter(o=>!['Delivered','Cancelled'].includes(o.status)).length,received=state.orders.filter(o=>o.status==='Received').length,paid=state.orders.filter(o=>o.paymentStatus==='Paid').length;return adminHead('OPERATIONS SNAPSHOT','A clearer view of the day.','A working overview of customer demand, catalogue readiness and Apere fulfilment.','<button class="btn primary" onclick="goAdminTab(\'orders\')">Open order queue <span>→</span></button>')+`<div class="notice"><strong>Operations note.</strong> Catalogue prices and availability are maintained by the team. Orders are saved to the shared database. Payment processing is not enabled yet; confirm payment outside the platform until a payment provider is integrated.</div><div class="stats">${stat('Active products',activeProducts().length,'Visible in the customer storefront')}${stat('Customer orders',state.orders.length,'Orders in shared operations database')}${stat('To fulfil',pending,'Not delivered or cancelled')}${stat('Paid order value',fmt(revenue),`${paid} paid order${paid===1?'':'s'}`)}</div><div class="admin-dashboard-grid"><div class="card"><div class="section-head"><div><div class="eyebrow">Latest activity</div><h2>Recent customer orders</h2><p>New orders submitted through Olive Box.</p></div><button class="btn small" onclick="goAdminTab('orders')">View all →</button></div>${state.orders.length?orderTable(state.orders.slice().reverse().slice(0,6)):'<div class="empty"><div style="font-size:30px;margin-bottom:8px">📦</div><strong>No orders yet</strong><br>Customer orders will appear here after checkout.</div>'}</div><div class="card"><div class="section-head"><div><div class="eyebrow">Daily operating rhythm</div><h2>Fulfilment checklist</h2><p>Keep the operation ready for each order.</p></div></div><div class="admin-mini-list">${miniRow('Confirm supplier prices','Before order')}${miniRow('Refresh product availability','Daily')}${miniRow('Review incoming orders',`${received} waiting`)}${miniRow('Confirm delivery capacity','Per delivery window')}${miniRow('Reconcile payments',`${paid} paid`)}</div><div style="background:#f0f4e9;border-radius:13px;padding:14px;margin-top:17px"><div style="font-size:10px;font-weight:850;color:#3f5c3d;margin-bottom:5px">OPERATING PRINCIPLE</div><div style="font-family:Georgia,serif;color:#334b35;font-size:17px;line-height:1.35">Buy against demand. Fulfil with discipline.</div><p class="tiny" style="margin:7px 0 0">Keep inventory exposure low while validating suppliers and delivery flows.</p></div></div></div>`;}
 function miniRow(a,b){return `<div class="admin-mini-row"><span>${a}</span><span class="pill gray">${b}</span></div>`;}
 function orderTable(items){return `<div class="table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Fulfilment</th><th></th></tr></thead><tbody>${items.map(o=>`<tr><td class="strong">${esc(o.id)}</td><td>${esc(o.customer)}<div class="muted" style="font-size:9px;margin-top:3px">${esc(o.phone||'')}</div></td><td>${(o.items||[]).reduce((a,x)=>a+x.qty,0)} units</td><td class="strong">${fmt(o.total)}</td><td><span class="pill ${o.paymentStatus==='Paid'?'green':o.paymentStatus==='Refunded'?'red':'amber'}">${esc(o.paymentStatus||'Payment pending')}</span></td><td><span class="pill ${o.status==='Delivered'?'green':o.status==='Cancelled'?'red':'amber'}">${esc(o.status)}</span></td><td><button class="btn small" onclick="viewOrder('${esc(o.id)}')">Open</button></td></tr>`).join('')}</tbody></table></div>`;}
 function adminOrders(){const items=state.orders.slice().reverse();return adminHead('Order management','Customer orders','Review new orders and manage sourcing, payment and Apere delivery progress.','<button class="btn" onclick="exportOrders()">↓ Export CSV</button>')+`<div class="toolbar"><div class="search"><input id="adminOrderSearch" placeholder="Search order, customer or phone…" oninput="filterAdminOrders()"></div><select class="select" id="adminOrderFilter" onchange="filterAdminOrders()"><option value="">All fulfilment statuses</option>${['Received','Confirmed','Sourcing','Packed','Out for delivery','Delivered','Cancelled'].map(s=>`<option>${s}</option>`).join('')}</select></div><div class="card" id="adminOrderTable">${items.length?orderTable(items):'<div class="empty">No orders yet. Orders placed by customers will appear here.</div>'}</div>`;}
@@ -117,7 +93,7 @@ function adminSuppliers(){return adminHead('Procurement management','Supply sour
 function supplierTable(items){return items.length?`<div class="table-wrap"><table><thead><tr><th>Source</th><th>Type</th><th>Location</th><th>Contact</th><th>Verification</th><th></th></tr></thead><tbody>${items.map(s=>`<tr><td class="strong">${esc(s.name)}</td><td>${esc(s.type)}</td><td>${esc(s.location||'—')}</td><td>${esc(s.contact||'—')}</td><td><span class="pill ${s.verification==='Verified'?'green':s.verification==='Contacted'||s.verification==='Visited'?'amber':'gray'}">${esc(s.verification)}</span></td><td><button class="btn small" onclick="editSupplier(${s.id})">Edit</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">No supply sources recorded yet. Add the farms and vendors being evaluated for the pilot.</div>';}
 function filterSuppliers(){const q=(document.getElementById('supplierSearch')?.value||'').toLowerCase();document.getElementById('supplierTable').innerHTML=supplierTable(state.suppliers.filter(s=>(s.name+' '+s.type+' '+s.location).toLowerCase().includes(q)));}
 function editSupplier(id){const s=state.suppliers.find(x=>Number(x.id)===Number(id));showModal(`<h2>${s?'Edit supply source':'Add supply source'}</h2><p>Record supplier details and verification progress.</p><form id="supplierForm"><div class="form-grid"><div class="field full"><label>Supplier / source name</label><input name="name" required value="${s?esc(s.name):''}" placeholder="Farm, greenhouse or vendor name"></div><div class="field"><label>Source type</label><select name="type">${['Farm','Greenhouse','Bulk vendor','Aggregator','Neighbouring city supplier','Other'].map(x=>`<option ${s&&s.type===x?'selected':''}>${x}</option>`).join('')}</select></div><div class="field"><label>Location</label><input name="location" value="${s?esc(s.location):''}" placeholder="e.g. Epe, Lagos"></div><div class="field"><label>Contact person / phone</label><input name="contact" value="${s?esc(s.contact):''}" placeholder="Name and phone"></div><div class="field"><label>Verification status</label><select name="verification">${['Not contacted','Contacted','Visited','Verified','Do not use'].map(x=>`<option ${s&&s.verification===x?'selected':''}>${x}</option>`).join('')}</select></div><div class="field full"><label>Products, capacity, pricing and notes</label><textarea name="notes" rows="3">${s?esc(s.notes||''):''}</textarea></div></div><div class="modal-actions"><button type="button" class="btn" onclick="closeModal()">Cancel</button><button class="btn primary">Save source</button></div></form>`);document.getElementById('supplierForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),obj={name:String(f.get('name')).trim(),type:f.get('type'),location:String(f.get('location')).trim(),contact:String(f.get('contact')).trim(),verification:f.get('verification'),notes:String(f.get('notes')).trim()};if(s)Object.assign(s,obj);else state.suppliers.push({id:Date.now(),...obj});save();closeModal();render();toast('Supply source saved');};}
-function adminSettings(){return adminHead('Store configuration','Store settings','Set the delivery fee and basic customer-facing checkout information.')+`<div class="card" style="max-width:650px"><form id="settingsForm" class="form-stack"><div class="field"><label>Standard delivery fee (₦)</label><input name="deliveryFee" type="number" min="0" step="100" value="${state.deliveryFee}"></div><div class="notice" style="margin:0">This fee is added to customer basket totals at checkout. It is a prototype setting and does not connect to a delivery provider.</div><div><button class="btn primary">Save settings</button></div></form><div style="border-top:1px solid var(--line);margin-top:22px;padding-top:17px"><div class="section-head"><div><h2 style="font-size:19px">Prototype limitations</h2><p>Important before using this with real customers.</p></div></div><ul class="muted" style="font-size:11px;line-height:1.8;padding-left:18px"><li>Demo staff sign-in is client-side only and is not production security.</li><li>Orders and catalogue are stored only in this browser.</li><li>No live payment gateway or delivery integration.</li><li>Customer and back-office views share data only on this same browser profile.</li><li>All initial product prices are illustrative and must be replaced.</li></ul></div></div>`;}
+function adminSettings(){return adminHead('Store configuration','Store settings','Manage customer-facing checkout settings.')+`<div class="card" style="max-width:650px"><form id="settingsForm" class="form-stack"><div class="field"><label>Standard delivery fee (₦)</label><input name="deliveryFee" type="number" min="0" step="100" value="${state.deliveryFee}"></div><div class="notice" style="margin:0">This fee is added to the basket total. Confirm the amount against the current delivery operating model before accepting live orders.</div><div><button class="btn primary">Save settings</button></div></form><div style="border-top:1px solid var(--line);margin-top:22px;padding-top:17px"><div class="section-head"><div><h2 style="font-size:19px">Payment and fulfilment</h2><p>Payment gateway and delivery-provider integrations are not enabled yet. Orders remain pending payment until the team confirms the next step.</p></div></div></div></div>`;}
 function showModal(html){document.getElementById('modal').innerHTML=html;document.getElementById('modalBackdrop').classList.add('open');}
 function closeModal(){document.getElementById('modalBackdrop').classList.remove('open');}
 function exportProducts(){downloadCSV('olive-box-products.csv',['Name','Category','Unit','Price_NGN','Availability','Source','Visible'],state.products.map(p=>[p.name,p.category,p.unit,p.price,p.stock,p.source,p.active!==false]));}
@@ -126,6 +102,12 @@ function exportSuppliers(){downloadCSV('olive-box-supply-sources.csv',['Name','T
 function downloadCSV(name,headers,rows){const csv=[headers,...rows].map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=name;a.click();URL.revokeObjectURL(a.href);toast('CSV exported');}
 function onSettingsSubmit(){const form=document.getElementById('settingsForm');if(!form)return;form.onsubmit=e=>{e.preventDefault();state.deliveryFee=Math.max(0,Number(new FormData(e.target).get('deliveryFee')||0));save();render();toast('Store settings saved');};}
 
-function storageSync(e){if(e.key==='apere-olivebox-v2'){load();render();toast('Store information refreshed.');}}
-window.addEventListener('storage',storageSync);
-load();render();onSettingsSubmit();
+async function initBackoffice(){
+ try{
+  const result=await OBAPI.request('/api/auth/me');
+  staffUser=result.user&&['admin','staff'].includes(result.user.role)?result.user:null;
+  if(staffUser){await load();render();onSettingsSubmit();}
+  else renderLogin(result.user?'This account does not have staff access.':'');
+ }catch(error){renderLogin('The operations service could not be reached. Please refresh and try again.');console.error('Back-office initialisation failed:',error);}
+}
+initBackoffice();

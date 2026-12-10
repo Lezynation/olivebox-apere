@@ -1,67 +1,94 @@
-# Olive Box × Apere — Customer Accounts + Storefront + Back Office (v0.7)
+# Olive Box × Apere — Production foundation v1.0
 
-This prototype contains three separate customer/staff entry points:
+This project upgrades the supplied v0.7 frontend into a server-backed application while retaining the existing customer storefront, account page, back-office UI and responsive styles.
 
-- Customer storefront: `http://localhost:8000/`
-- Customer sign-in / registration: `http://localhost:8000/account.html`
-- Staff back office: `http://localhost:8000/backoffice.html`
+## Application entry points
 
-The public customer experience contains no staff/back-office link or toggle. The staff back-office remains a separate application and retains its own staff sign-in screen.
+- Customer storefront: `/`
+- Customer registration/sign-in: `/account.html`
+- Staff back office: `/backoffice.html`
+- Health check: `/api/health`
 
-## Customer account flow
+Once two custom domains are attached to the same Render web service, set `SHOP_HOST` and `OPS_HOST` (hostnames only, without `https://`):
 
-- Customers can browse the storefront without signing in.
-- The storefront has a separate **Sign in / My account** entry point at `account.html`.
-- Customers can create an account using their name, email, phone number and password, or sign in with email/password.
-- Checkout requires a customer session. A guest's basket is retained locally while they sign in or create an account.
-- After sign-in, checkout resumes automatically when the customer was redirected from checkout.
-- Order history is associated with the signed-in customer account.
-- Customers can sign out from the account page.
+- `SHOP_HOST=shop.yourdomain.ng` → `/` serves the customer storefront; `/backoffice.html` is blocked on this host.
+- `OPS_HOST=ops.yourdomain.ng` → `/` serves the staff sign-in; the customer storefront and account page are blocked on this host.
 
-### Demo customer account
+Both pages call the same-origin API on the hostname being used. Session cookies are host-only, so the customer and staff sessions are kept separate across the two subdomains.
 
-There is no preloaded shared customer account. Use **Create account** to register a local demo customer, then sign out and sign in again to test login.
+## What is now server-backed
 
-Customer passwords are hashed in the browser using PBKDF2 for this prototype. The account records and session are held in local browser storage. This is **not production authentication**: local storage and client-side code can be inspected or modified. Do not use a real or reused password. Before launch, implement server-side authentication, secure password hashing on the server, session cookies, email/phone verification, password recovery, rate limiting and backend authorization.
+- Customer registration and sign-in use server-side bcrypt password hashes.
+- Customer and staff sessions are stored in PostgreSQL through `connect-pg-simple`.
+- Staff access is validated on the server; the browser no longer contains a fixed staff password.
+- Customer catalogue data is read from PostgreSQL.
+- Customer order creation is authenticated and recalculates item prices and delivery fees on the server. Client-submitted totals are not trusted.
+- Customer order history is restricted to the authenticated customer.
+- Staff catalogue, supplier, delivery-fee and order-status changes are saved through staff-protected API routes.
+- Basic sign-in and registration rate limits, same-origin write checks, secure/HttpOnly cookies in production, and security headers are enabled.
 
-## Staff back-office demo sign-in
+## Important scope limits before accepting live orders
 
-- Email: `staff@olivebox.ng`
-- Password: `OliveBoxDemo26!`
+This is a production-oriented foundation, not a declaration that the business is ready to take live payments. The following still need to be completed and tested:
 
-The staff demo session is held in `sessionStorage`. The staff login is also a front-end prototype gate only, not production access control.
+1. Paystack integration, server-side payment initialization/verification and signed webhook handling.
+2. Email verification, password reset and customer notification email/SMS.
+3. Staff management UI, role matrix beyond `admin`/`staff`, audit trail and staff invitation flow.
+4. Delivery zones, delivery-fee rules, substitution/refund policy and actual Apere dispatch integration.
+5. Privacy notice, terms, retention policy and operational/customer support processes.
+6. Independent security review, dependency audit, backup/restore drill and production acceptance testing.
+7. Replace illustrative product prices and catalogue assumptions with supplier-confirmed values.
 
-## Run locally on a Mac
+Recurring order frequency is captured as a customer preference on an order. It does not create automatic recurring billing or scheduled recurring orders yet.
 
-1. Download and extract the ZIP.
-2. Open Terminal and change into the extracted `olivebox_customer_auth_v07` folder.
-3. Run `python3 -m http.server 8000`.
-4. Open `http://localhost:8000/` for the customer storefront.
-5. Open `http://localhost:8000/account.html` for customer sign-in / registration.
-6. Open `http://localhost:8000/backoffice.html` for staff sign-in and the back office.
-7. Keep the pages in the same browser profile to test local prototype data synchronisation.
+## Local development
 
-Stop the server with `Control + C`.
+Requirements: Node.js 20+ and PostgreSQL 13+.
 
-## v0.7 changes
+1. Copy `.env.example` to `.env` and set a local PostgreSQL connection string, a unique `SESSION_SECRET` (32+ characters), and a bootstrap administrator email/password.
+2. Create a PostgreSQL database named `olivebox_apere` (or change `DATABASE_URL`).
+3. Install dependencies: `npm install`.
+4. Start the application: `npm start` (or `npm run dev` during development).
+5. Open `http://localhost:10000/` for the customer storefront and `http://localhost:10000/backoffice.html` for staff access.
+6. The server creates the database schema on startup. If `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` are set and that email does not already exist, it creates the first administrator. The bootstrap password is never embedded in frontend code.
 
-- Added a separate responsive customer sign-in and account-creation page.
-- Added account/session UI to the customer storefront.
-- Kept product browsing available to guests but require sign-in before checkout and order-history access.
-- Preserved the shopping basket across the sign-in redirect in the same browser.
-- Associated newly placed prototype orders with the signed-in customer ID and email.
-- Added a customer account summary and sign-out state.
-- Kept the existing staff authentication and separate back-office route.
+The production database starts with an empty catalogue and no delivery fee. Sign in as the administrator, add supplier-confirmed products and set the delivery fee before enabling customer orders. Order creation is blocked until a delivery fee has been configured.
 
-## Prototype limitations
+## Deploy on Render
 
-- Customer accounts, customer session, cart, catalogue, suppliers and orders are stored in browser local storage. They are not shared across devices or browsers.
-- Customer password hashes are generated in the browser for demonstration only; this is not a substitute for a server-side identity system.
-- There is no email verification, phone OTP, password reset or social sign-in.
-- There is no cloud database, server API, live payment gateway, recurring billing, SMS/email notification or delivery-provider integration.
-- Staff authentication remains a client-side demo gate; protect the production back office with server-validated staff authentication, role-based permissions, audit logging and server-side authorization.
-- Product prices are illustrative; replace them with supplier-confirmed prices before any live pilot.
+The included `render.yaml` Blueprint creates:
 
-## Suggested production architecture
+- A paid Node.js web service (`olivebox-apere`) in Frankfurt.
+- A managed PostgreSQL database (`olivebox-apere-db`) in Frankfurt, configured for internal-only connections.
+- A generated `SESSION_SECRET`.
+- Prompts for `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, `SHOP_HOST`, and `OPS_HOST`.
 
-Deploy the customer storefront and staff back office as separate routes or subdomains. Keep `account.html` within the customer experience. Both customer and staff interfaces should communicate with a shared backend API and database, but enforce distinct permissions. Customer APIs must only return the authenticated customer's own profile and orders; staff APIs must require server-validated staff roles.
+Steps:
+
+1. Push this project to the private GitHub repository.
+2. In Render, choose **New → Blueprint** and select the `olivebox-apere` GitHub repository.
+3. Review the Blueprint resources and approve creation. Enter a real administrator email and a unique password (at least 10 characters); do not use the old demo password.
+4. After deployment, open the web service URL and check `/api/health`. It should report `{ "status": "ok", "database": "connected" }`.
+5. Sign in to the back office using the bootstrap administrator credentials, add verified products, suppliers and the delivery fee.
+6. Attach the two customer-owned custom domains to the same Render web service. Enter their hostnames in `SHOP_HOST` and `OPS_HOST`, then redeploy.
+7. Test customer registration, customer-only order history, order creation, staff-only API access, admin updates and mobile layouts before inviting pilot customers.
+
+If a custom domain is not yet available, use the Render `onrender.com` service URL for initial testing: customer storefront at `/`, staff workspace at `/backoffice.html`. Do not treat an unlinked or unprotected back-office route as private; server-side staff role checks protect the API either way.
+
+## Data migration note
+
+The supplied v0.7 used localStorage for customer accounts, sessions, catalogue and orders. This production foundation does not migrate those browser-local demo records. It starts with a clean server database. This avoids accidentally importing demonstration passwords or sample data into production.
+
+## Environment variables
+
+- `NODE_ENV=production`
+- `PORT` (Render provides this automatically)
+- `DATABASE_URL` (Render internal PostgreSQL connection string)
+- `SESSION_SECRET` (generated secret)
+- `BOOTSTRAP_ADMIN_EMAIL`
+- `BOOTSTRAP_ADMIN_PASSWORD`
+- `BOOTSTRAP_ADMIN_NAME`
+- `SHOP_HOST` (optional custom domain hostname)
+- `OPS_HOST` (optional custom domain hostname)
+
+Never commit `.env`, database URLs, payment secret keys or passwords to GitHub.
