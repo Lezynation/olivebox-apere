@@ -15,9 +15,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: DATABASE_URL
-        fromDatabase:
-          name: olivebox-apere-v2-db
-          property: connectionString
+        sync: false
       - key: SESSION_SECRET
         generateValue: true
       - key: BOOTSTRAP_ADMIN_EMAIL
@@ -61,10 +59,4 @@ services:
       - key: DB_POOL_MAX
         value: "5"
 
-databases:
-  - name: olivebox-apere-v2-db
-    databaseName: olivebox_apere_v2
-    user: olivebox_apere_v2
-    region: frankfurt
-    plan: free
-    ipAllowList: []
+
