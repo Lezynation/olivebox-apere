@@ -1,94 +1,84 @@
-# Olive Box × Apere — Production foundation v1.0
+# Olive Box × Apere
 
-This project upgrades the supplied v0.7 frontend into a server-backed application while retaining the existing customer storefront, account page, back-office UI and responsive styles.
+Authentication-first customer commerce and internal fulfilment system for the Olive Box grocery subscription business and Apere delivery operation.
 
-## Application entry points
+## Status
 
-- Customer storefront: `/`
-- Customer registration/sign-in: `/account.html`
-- Staff back office: `/backoffice.html`
-- Health check: `/api/health`
+Version 3. Tested end to end against a real PostgreSQL 16 database with Paystack and email replaced by local fakes. **Not** tested: live Paystack, live SMTP and live Cloudinary. Try each once with test credentials before relying on it. See `docs/V3_RELEASE_NOTES.md` for what changed and how to deploy or roll back.
 
-Once two custom domains are attached to the same Render web service, set `SHOP_HOST` and `OPS_HOST` (hostnames only, without `https://`):
+`render.yaml` still describes free plans. Render's free PostgreSQL expires after 30 days and has no backups, so a live shop needs a paid database.
 
-- `SHOP_HOST=shop.yourdomain.ng` → `/` serves the customer storefront; `/backoffice.html` is blocked on this host.
-- `OPS_HOST=ops.yourdomain.ng` → `/` serves the staff sign-in; the customer storefront and account page are blocked on this host.
+## User entry points
 
-Both pages call the same-origin API on the hostname being used. Session cookies are host-only, so the customer and staff sessions are kept separate across the two subdomains.
+- `/` — customer sign-in/create-account screen. The product catalogue is not public.
+- `/shop`, `/build`, `/checkout` — authenticated catalogue, budget basket builder and checkout.
+- `/account` — authenticated customer profile and delivery addresses.
+- `/orders` — authenticated order history and order details.
+- `/ops` — separate staff sign-in.
+- `/ops/dashboard` — protected staff workspace.
+- `/api/health` — service and database health check.
 
-## What is now server-backed
+The customer and staff interfaces are separate pages and routes. There is no customer-facing link or switch to the staff workspace. Server-side role checks protect the APIs; hiding a route is not the security control.
 
-- Customer registration and sign-in use server-side bcrypt password hashes.
-- Customer and staff sessions are stored in PostgreSQL through `connect-pg-simple`.
-- Staff access is validated on the server; the browser no longer contains a fixed staff password.
-- Customer catalogue data is read from PostgreSQL.
-- Customer order creation is authenticated and recalculates item prices and delivery fees on the server. Client-submitted totals are not trusted.
-- Customer order history is restricted to the authenticated customer.
-- Staff catalogue, supplier, delivery-fee and order-status changes are saved through staff-protected API routes.
-- Basic sign-in and registration rate limits, same-origin write checks, secure/HttpOnly cookies in production, and security headers are enabled.
+## Local setup
 
-## Important scope limits before accepting live orders
+Requirements: Node.js 20 or later, npm, and a PostgreSQL database.
 
-This is a production-oriented foundation, not a declaration that the business is ready to take live payments. The following still need to be completed and tested:
+1. Copy `.env.example` to `.env`.
+2. Set `DATABASE_URL` to a PostgreSQL database you control.
+3. Set `SESSION_SECRET` to a random value of at least 32 characters.
+4. Set `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` for the first administrator. The password must be at least 12 characters. Do not reuse a personal password.
+5. Install dependencies: `npm install`.
+6. Check syntax: `npm run check`.
+7. Run tests: `npm test`. For the full suite, create an empty local database whose name contains `test` and run `TEST_DATABASE_URL=postgresql://user:pass@localhost/olivebox_test npm run test:e2e`. It wipes that database and refuses any non-local address.
+8. Start development: `npm run dev` (or `npm start`).
+9. Open `http://localhost:10000/` for customer authentication and `http://localhost:10000/ops` for staff authentication.
 
-1. Paystack integration, server-side payment initialization/verification and signed webhook handling.
-2. Email verification, password reset and customer notification email/SMS.
-3. Staff management UI, role matrix beyond `admin`/`staff`, audit trail and staff invitation flow.
-4. Delivery zones, delivery-fee rules, substitution/refund policy and actual Apere dispatch integration.
-5. Privacy notice, terms, retention policy and operational/customer support processes.
-6. Independent security review, dependency audit, backup/restore drill and production acceptance testing.
-7. Replace illustrative product prices and catalogue assumptions with supplier-confirmed values.
+The application applies `schema.sql` at startup using additive, repeatable statements and seeds the initial categories, balanced basket profile and closed-store settings. Keep a database backup before deploying schema changes to an existing production database.
 
-Recurring order frequency is captured as a customer preference on an order. It does not create automatic recurring billing or scheduled recurring orders yet.
+## First-time setup in the back office
 
-## Local development
+The store is deliberately closed by default and the catalogue starts empty. Before opening it:
 
-Requirements: Node.js 20+ and PostgreSQL 13+.
+1. Sign in using the bootstrap administrator credentials configured in the environment.
+2. Add delivery zones, covered areas, delivery days/windows, minimum order and delivery fees.
+3. Add real products with accurate names, SKUs, category, selling unit, quantity step, minimum/maximum quantity, customer price and status.
+4. Add verified suppliers and current product offers, including supplier cost, available quantity, minimum order quantity and lead time. Confirm availability with suppliers; offers expire for sourcing purposes after the configured freshness window (default 24 hours).
+5. For any stocked product, receive and reconcile stock through inventory movements. For source-to-order items, keep supplier offers current.
+6. Configure the basket profile and category allocations. Make sure enough eligible, available products exist across the required categories.
+7. Configure image storage, email and payment integrations as described below.
+8. Test a customer account, order review, payment verification, sourcing and delivery status updates.
+9. Only then open the store in Settings.
 
-1. Copy `.env.example` to `.env` and set a local PostgreSQL connection string, a unique `SESSION_SECRET` (32+ characters), and a bootstrap administrator email/password.
-2. Create a PostgreSQL database named `olivebox_apere` (or change `DATABASE_URL`).
-3. Install dependencies: `npm install`.
-4. Start the application: `npm start` (or `npm run dev` during development).
-5. Open `http://localhost:10000/` for the customer storefront and `http://localhost:10000/backoffice.html` for staff access.
-6. The server creates the database schema on startup. If `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` are set and that email does not already exist, it creates the first administrator. The bootstrap password is never embedded in frontend code.
+## External services
 
-The production database starts with an empty catalogue and no delivery fee. Sign in as the administrator, add supplier-confirmed products and set the delivery fee before enabling customer orders. Order creation is blocked until a delivery fee has been configured.
+### Product images — Cloudinary
 
-## Deploy on Render
+Product image uploads need `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET`. Uploads are limited to one JPG, PNG or WEBP image up to 5 MB and the server checks the image signature. Storefronts use the exact saved image URL; there is no automatic image guessing or AI-generated product image. A staff member may also save an approved HTTPS image URL directly on a product.
 
-The included `render.yaml` Blueprint creates:
+### Email — SMTP
 
-- A paid Node.js web service (`olivebox-apere`) in Frankfurt.
-- A managed PostgreSQL database (`olivebox-apere-db`) in Frankfurt, configured for internal-only connections.
-- A generated `SESSION_SECRET`.
-- Prompts for `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, `SHOP_HOST`, and `OPS_HOST`.
+Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` and `MAIL_FROM` to enable password-reset and verification email. Before public launch, configure and test a transactional email provider. Set `EMAIL_VERIFICATION_REQUIRED=true` only after email delivery works. Render free web services cannot send SMTP traffic over ports 25, 465 or 587; use an email provider's supported HTTP API or an allowed SMTP submission port/provider configuration, or use a paid service where appropriate.
 
-Steps:
+### Payments — Paystack
 
-1. Push this project to the private GitHub repository.
-2. In Render, choose **New → Blueprint** and select the `olivebox-apere` GitHub repository.
-3. Review the Blueprint resources and approve creation. Enter a real administrator email and a unique password (at least 10 characters); do not use the old demo password.
-4. After deployment, open the web service URL and check `/api/health`. It should report `{ "status": "ok", "database": "connected" }`.
-5. Sign in to the back office using the bootstrap administrator credentials, add verified products, suppliers and the delivery fee.
-6. Attach the two customer-owned custom domains to the same Render web service. Enter their hostnames in `SHOP_HOST` and `OPS_HOST`, then redeploy.
-7. Test customer registration, customer-only order history, order creation, staff-only API access, admin updates and mobile layouts before inviting pilot customers.
+Set `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY`, `PAYSTACK_CALLBACK_URL` and `APP_BASE_URL`. Keep the secret key in Render environment variables only; never put it in browser JavaScript, Git or this chat. Start with Paystack test keys. Configure the Paystack webhook to `https://<your-host>/api/v2/webhooks/paystack`. Test successful, failed, mismatched-amount, late-payment and refund events before enabling live keys. If credentials are absent, online payment is disabled and the app clearly leaves the reviewed order awaiting payment.
 
-If a custom domain is not yet available, use the Render `onrender.com` service URL for initial testing: customer storefront at `/`, staff workspace at `/backoffice.html`. Do not treat an unlinked or unprotected back-office route as private; server-side staff role checks protect the API either way.
+## Core business rules
 
-## Data migration note
+- Customer authentication is the first page; shopping APIs require a signed-in customer.
+- Staff authentication is separate; staff APIs enforce role-based permissions on the server.
+- Product image accuracy is controlled by the catalogue team, not category-based image guessing.
+- Customers submit orders at the current catalogue price. Operations checks supply and sends a versioned quote. The customer must accept that exact version before payment, even when nothing changed.
+- A line sourced from a farm/vendor is allocated to one verified supplier. The system does not split one product line across multiple suppliers in this release.
+- Stock and supplier quantities are reserved when the customer accepts the quote. Reservations are released on eligible cancellation or payment-window expiry before sourcing begins.
+- Repeat subscriptions are manual per cycle: operations generates each new order, it is reviewed, and the customer pays again. No automatic card charging occurs.
+- The smart basket is a budget-allocation shopping suggestion, not a nutrition or medical plan. It never exceeds the food budget and can leave some budget unspent.
 
-The supplied v0.7 used localStorage for customer accounts, sessions, catalogue and orders. This production foundation does not migrate those browser-local demo records. It starts with a clean server database. This avoids accidentally importing demonstration passwords or sample data into production.
+See `docs/SYSTEM_SCOPE.md`, `docs/OPERATING_RULES.md`, `docs/TEST_MATRIX.md` and `docs/GO_LIVE_CHECKLIST.md` for the detailed scope and controls.
 
-## Environment variables
+## Code map
 
-- `NODE_ENV=production`
-- `PORT` (Render provides this automatically)
-- `DATABASE_URL` (Render internal PostgreSQL connection string)
-- `SESSION_SECRET` (generated secret)
-- `BOOTSTRAP_ADMIN_EMAIL`
-- `BOOTSTRAP_ADMIN_PASSWORD`
-- `BOOTSTRAP_ADMIN_NAME`
-- `SHOP_HOST` (optional custom domain hostname)
-- `OPS_HOST` (optional custom domain hostname)
-
-Never commit `.env`, database URLs, payment secret keys or passwords to GitHub.
+- `server.js` — start-up, security headers, sessions and error handling.
+- `src/core.js` configuration, database, validation, email; `src/auth.js` sign-in and permissions; `src/store.js` catalogue and basket; `src/orders.js` orders, quotes, repeat orders; `src/payments.js` Paystack, transfers, refunds; `src/stock.js` reservations; `src/delivery.js` delivery calendar; `src/support.js` help requests; `src/admin-orders.js` and `src/admin-catalogue.js` staff side; `src/pages.js` HTML pages; `src/sweep.js` unpaid-order clean-up.
+- `public/css`, `public/js`, `views` — the interface. No build step.

@@ -1,0 +1,42 @@
+'use strict';
+(() => {
+  const $ = id => document.getElementById(id), { esc, money, qty, icon, cart, day } = OB, host = $('checkout'), KEY = 'ob-checkout';
+  const read = () => { try { return JSON.parse(sessionStorage.getItem(KEY) || '{}'); } catch { return {}; } }, write = v => { try { sessionStorage.setItem(KEY, JSON.stringify(v)); } catch { /* private mode: the draft simply is not kept */ } };
+  const D = { frequency: 'one_time', note: '', ...read() }; let addresses = [], options = null, problem = '', placed = false;
+  const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  if (!D.requestId) D.requestId = newId(); const keep = () => write(D);
+  const slotDay = () => options?.slots.find(s => s.date === D.date), total = () => cart.subtotal + (options?.fee || 0), short = () => (options ? Math.max(0, options.minimumOrder - cart.subtotal) : 0);
+  function paint() {
+    if (!cart.items.length) { host.innerHTML = `<div class="empty"><img src="/art/box-empty.webp" alt=""><h2>Your basket is empty</h2><p>Add some food first, then come back here.</p><a class="btn main" href="/shop">Go to the shop</a></div>`; return; }
+    const d = slotDay(), why = !options?.storeOpen && options ? 'We are not taking orders right now. Your basket is saved for later.' : short() ? `Add ${money(short())} more food to reach the ${money(options.minimumOrder)} minimum for ${options.zone}.` : '';
+    host.innerHTML = `<form class="flow" id="form" novalidate><div class="stack">
+    <section class="sect"><h2>Where should it go?</h2>${addresses.length ? `<div class="opt two">${addresses.map(a => `<label><input type="radio" name="address" value="${a.id}" ${a.id === D.addressId ? 'checked' : ''} ${a.deliverable ? '' : 'disabled'}><span><strong>${esc(a.label)}</strong><br>${esc(OB.addressText(a))}<br><span class="quiet">${esc(a.recipient_name)}, ${esc(a.phone)}</span>${a.deliverable ? '' : '<br><span class="tag bad">Outside our delivery areas</span>'}</span></label>`).join('')}</div>` : '<p class="quiet">Add the address we should deliver to.</p>'}<p><button class="btn sm" type="button" id="newAddress">${icon('plus')}Add an address</button></p></section>
+    ${problem ? `<div class="note bad" role="alert">${icon('alert')}<div>${esc(problem)}</div></div>` : ''}
+    ${options ? `<section class="sect"><h2>When suits you?</h2>${options.slots.length ? `<div class="days" role="radiogroup" aria-label="Delivery day">${options.slots.map(s => { const full = s.windows.every(w => w.full); return `<label><input type="radio" name="date" value="${s.date}" ${s.date === D.date ? 'checked' : ''} ${full ? 'disabled' : ''}><span><small>${esc(s.weekday.slice(0, 3))}</small><b>${Number(s.date.slice(8))}</b><small>${full ? 'Full' : esc(day(s.date, { weekday: undefined, day: undefined }))}</small></span></label>`; }).join('')}</div>${d ? `<div class="opt two">${d.windows.map(w => `<label><input type="radio" name="window" value="${esc(w.label)}" ${w.label === D.window ? 'checked' : ''} ${w.full ? 'disabled' : ''}><span><strong>${esc(w.label)}</strong><br><span class="quiet">${w.full ? 'Fully booked' : w.start ? `${esc(w.start)} to ${esc(w.end)}` : ''}</span></span></label>`).join('')}</div>` : ''}` : '<p>There are no delivery times open for this area in the next three weeks. Please check back soon.</p>'}</section>` : D.addressId && !problem ? '<div class="skel"></div>' : ''}
+    <section class="sect"><h2>How often?</h2><div class="opt two">${Object.entries(OB.frequency).map(([k, v]) => `<label><input type="radio" name="frequency" value="${k}" ${D.frequency === k ? 'checked' : ''}><span><strong>${v}</strong></span></label>`).join('')}</div>${D.frequency !== 'one_time' ? `<div class="note">${icon('info')}<div>We prepare this basket each time at that day's prices and send you a quote. Nothing is charged on its own, and you can skip, pause or stop from your account.</div></div>` : ''}</section>
+    <section class="sect"><div class="field"><label for="note">Anything we should know? (optional)</label><textarea id="note" name="note" maxlength="1000" placeholder="For example: ripe plantain, please">${esc(D.note)}</textarea></div></section></div>
+    <aside class="summary stack"><h2>Your order</h2><ul>${cart.items.map(i => `<li class="line"><div class="what"><strong>${esc(i.name)}</strong><span>${qty(i.quantity)} ${esc(i.unit)} at ${money(i.unitPrice)}</span></div><span class="amt">${money(i.unitPrice * i.quantity)}</span></li>`).join('')}</ul><a href="/shop">Change basket</a>
+    <div class="sums"><div><span>Food</span><span>${money(cart.subtotal)}</span></div><div><span>Delivery</span><span>${options ? money(options.fee) : 'Choose an address'}</span></div><div class="total"><span>Estimated total</span><span class="price">${money(total())}</span></div></div>
+    ${why ? `<div class="note warn">${icon('info')}<div>${esc(why)} ${short() ? '<a href="/shop">Add more</a>' : ''}</div></div>` : ''}
+    <button class="btn lime wide" type="submit" ${options && options.slots.length && !why ? '' : 'disabled'}>Place order</button><p class="small quiet">Nothing is charged now. We send your final price for approval${options ? `, and the quote stays open for ${options.quoteHours} hours` : ''}.</p></aside></form>`;
+  }
+  async function loadOptions() {
+    options = null; problem = ''; if (!D.addressId) return paint(); paint(); const id = D.addressId;
+    try { const o = await OB.request(`/api/v2/store/checkout-options?addressId=${id}`); if (id !== D.addressId) return; options = o; pickSlot(); } catch (e) { problem = e.message; } keep(); paint();
+  }
+  function pickSlot() { const open = s => s && s.windows.some(w => !w.full); if (!open(slotDay())) D.date = options.slots.find(open)?.date; const d = slotDay(); if (d && !d.windows.some(w => w.label === D.window && !w.full)) D.window = d.windows.find(w => !w.full)?.label; }
+  async function loadAddresses(select) { addresses = (await OB.request('/api/v2/customer/addresses')).addresses; const ok = addresses.filter(a => a.deliverable); D.addressId = (ok.find(a => a.id === (select || D.addressId)) || ok[0])?.id; await loadOptions(); }
+  host.addEventListener('change', e => { const t = e.target, was = { ...D }; if (t.name === 'address') { D.addressId = t.value; loadOptions(); return; } if (t.name === 'date') { D.date = t.value; pickSlot(); } if (t.name === 'window') D.window = t.value; if (t.name === 'frequency') D.frequency = t.value; keep(); if (t.name !== 'note' && JSON.stringify(was) !== JSON.stringify(D)) { const strip = host.querySelector('.days')?.scrollLeft; paint(); const n = host.querySelector('.days'); if (n && strip) n.scrollLeft = strip; host.querySelector(`[name="${t.name}"]:checked`)?.focus({ preventScroll: true }); } });
+  host.addEventListener('input', e => { if (e.target.id === 'note') { D.note = e.target.value; keep(); } });
+  host.addEventListener('click', async e => { if (e.target.closest('#newAddress')) { const a = await OB.editAddress().catch(x => OB.toast(x.message)); if (a) loadAddresses(a.id); } });
+  host.addEventListener('submit', e => { e.preventDefault(); OB.busy(e.target.querySelector('[type=submit]'), async () => {
+    if (cart.saving) await cart.saving;
+    const d = await OB.request('/api/v2/orders', { method: 'POST', body: { requestId: D.requestId, addressId: D.addressId, preferredDeliveryDate: D.date, deliveryWindow: D.window, frequency: D.frequency, note: D.note, expectedTotal: Math.round(total() * 100) / 100, items: cart.items.map(i => ({ productId: i.productId, quantity: i.quantity })) } });
+    placed = true; try { sessionStorage.removeItem(KEY); } catch { /* nothing stored */ } location.replace(`/orders?order=${d.order.id}&placed=1`);
+  }, { onError: async x => {
+    problem = x.message; if (['PRICE_CHANGED', 'BASKET_CHANGED'].includes(x.code)) await cart.load().catch(() => {}); if (['SLOT_FULL', 'SLOT_CLOSED', 'OUT_OF_ZONE', 'PRICE_CHANGED', 'BELOW_MINIMUM'].includes(x.code)) { await loadOptions(); problem = x.message; }
+    paint(); host.querySelector('[role=alert]')?.scrollIntoView({ block: 'center' });
+  } }); });
+  OB.onBasket(() => { if (!placed && !host.contains(document.activeElement)) paint(); });
+  Promise.all([OB.basketLoaded, OB.ready]).then(() => (cart.items.length ? loadAddresses() : paint())).catch(e => { host.innerHTML = `<div class="empty">${icon('alert')}<h2>Checkout didn't load</h2><p>${esc(e.message)}</p><a class="btn" href="/checkout">Try again</a></div>`; });
+})();

@@ -1,0 +1,8 @@
+<div class="build"><div class="studio"><div class="studiohead"><h1>Fill my box</h1><p>Set a budget. Watch it fill. Change anything.</p></div><div id="buildScene"></div>
+<form id="buildForm" novalidate>
+<div class="money"><label class="sr" for="budget">Food budget in naira</label><span aria-hidden="true">₦</span><input id="budget" name="budget" inputmode="numeric" value="30,000" autocomplete="off"></div><input id="slide" type="range" min="5000" max="200000" step="5000" value="30000" aria-label="Slide to set your food budget">
+<div class="split"><div class="field"><span class="label" id="peopleLabel">People eating</span><div class="step" role="group" aria-labelledby="peopleLabel"><button type="button" id="fewer" aria-label="Fewer people"><span data-icon="minus"></span></button><output id="people">4</output><button type="button" id="more" aria-label="More people"><span data-icon="plus"></span></button></div></div>
+<fieldset><legend>Leave anything out?</legend><div class="pick out" id="leaveOut"></div></fieldset></div>
+<div class="field" id="profileField" hidden><label for="profile">Basket style</label><select id="profile"></select></div>
+<button class="btn lime wide" type="submit" id="fill">Fill my box</button></form></div>
+<div id="result" aria-live="polite"><div class="empty"><h2>Your food will appear here</h2><p>We spread the budget across fresh and store-cupboard food. Delivery is added at checkout.</p></div></div></div>

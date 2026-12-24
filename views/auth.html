@@ -1,0 +1,27 @@
+<div class="auth">
+<div class="auth-side"><a class="brand" href="/"><img src="/assets/mark.svg" alt=""><span>Olive Box</span></a>
+ <h1>The whole market, in one box</h1><p class="sub">Tell us your budget and we fill the box. You approve the price before you pay, and Apere brings it to your door.</p>
+ <div id="authScene"></div></div>
+<main class="auth-main"><div class="auth-box">
+ <h2 id="heading">Welcome back</h2><p class="lead" id="intro">Sign in to shop and follow your orders.</p>
+ <div class="seg" role="tablist"><button type="button" role="tab" id="tabLogin" aria-controls="loginForm" aria-selected="true">Sign in</button><button type="button" role="tab" id="tabRegister" aria-controls="registerForm" aria-selected="false">Create account</button></div>
+ <div id="alert" class="note" role="alert" hidden></div>
+ <form id="loginForm" novalidate>
+  <div class="field"><label for="loginEmail">Email address</label><input id="loginEmail" name="email" type="email" autocomplete="username" inputmode="email" required></div>
+  <div class="field"><label for="loginPassword">Password</label><div class="pass"><input id="loginPassword" name="password" type="password" autocomplete="current-password" required></div></div>
+  <button class="btn main wide" type="submit">Sign in</button><button class="link" type="button" id="forgot">Forgot your password?</button>
+ </form>
+ <form id="registerForm" novalidate hidden>
+  <div class="field"><label for="regName">Full name</label><input id="regName" name="name" autocomplete="name" required></div>
+  <div class="field"><label for="regEmail">Email address</label><input id="regEmail" name="email" type="email" autocomplete="email" inputmode="email" required></div>
+  <div class="field"><label for="regPhone">Phone number</label><input id="regPhone" name="phone" type="tel" autocomplete="tel" inputmode="tel" required><span class="hint">We call this number about your deliveries.</span></div>
+  <div class="field"><label for="regPassword">Password</label><div class="pass"><input id="regPassword" name="password" type="password" autocomplete="new-password" required></div><span class="hint">At least 12 characters. Three or four random words work well.</span></div>
+  <label class="check"><input type="checkbox" name="terms" required><span>I agree to the <a href="/terms" target="_blank" rel="noopener">terms</a> and <a href="/privacy" target="_blank" rel="noopener">privacy notice</a>.</span></label>
+  <button class="btn main wide" type="submit">Create account</button>
+ </form>
+ <form id="forgotForm" novalidate hidden>
+  <div class="field"><label for="forgotEmail">Email address</label><input id="forgotEmail" name="email" type="email" autocomplete="username" inputmode="email" required></div>
+  <button class="btn main wide" type="submit">Send reset link</button><button class="link" type="button" id="backToLogin">Back to sign in</button>
+ </form>
+ <div class="auth-foot"><span id="contact"></span></div>
+</div></main></div>

@@ -1,10 +1,9 @@
-# Render Blueprint for Olive Box × Apere.
-# This creates one Node web service and one private managed PostgreSQL database.
-# Attach both customer and operations custom domains to the web service later.
-
+# Olive Box × Apere v2 Blueprint.
+# FREE resources are for demonstration and limited pilot testing only.
+# Render free PostgreSQL has a limited lifetime and no backups; choose paid plans before live customer data.
 services:
   - type: web
-    name: olivebox-apere
+    name: olivebox-apere-v2
     runtime: node
     region: frankfurt
     plan: free
@@ -17,7 +16,7 @@ services:
         value: production
       - key: DATABASE_URL
         fromDatabase:
-          name: olivebox-apere-db
+          name: olivebox-apere-v2-db
           property: connectionString
       - key: SESSION_SECRET
         generateValue: true
@@ -27,11 +26,45 @@ services:
         sync: false
       - key: BOOTSTRAP_ADMIN_NAME
         value: Olive Box Administrator
+      - key: APP_BASE_URL
+        sync: false
+      - key: EMAIL_VERIFICATION_REQUIRED
+        value: "false"
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "2525"
+      - key: SMTP_SECURE
+        value: "false"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: MAIL_FROM
+        value: Olive Box <no-reply@olivebox.ng>
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: PAYSTACK_SECRET_KEY
+        sync: false
+      - key: PAYSTACK_PUBLIC_KEY
+        sync: false
+      - key: PAYSTACK_CALLBACK_URL
+        sync: false
+      - key: SUPPLIER_AVAILABILITY_TTL_HOURS
+        value: "24"
+      - key: ORDER_PAYMENT_WINDOW_MINUTES
+        value: "120"
+      - key: DB_POOL_MAX
+        value: "5"
 
 databases:
-  - name: olivebox-apere-db
-    databaseName: olivebox_apere
-    user: olivebox_apere
+  - name: olivebox-apere-v2-db
+    databaseName: olivebox_apere_v2
+    user: olivebox_apere_v2
     region: frankfurt
     plan: free
     ipAllowList: []

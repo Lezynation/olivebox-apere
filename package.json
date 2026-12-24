@@ -1,23 +1,30 @@
 {
   "name": "olivebox-apere",
-  "version": "1.0.0",
+  "version": "3.1.0",
   "private": true,
-  "description": "Olive Box customer storefront and Apere operations platform",
+  "description": "Authentication-first Olive Box customer platform and Apere fulfilment back office",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "check": "node --check server.js && node --check public/api.js && node --check public/customer.js && node --check public/customer-auth.js && node --check public/backoffice.js"
+    "check": "node -e \"const fs=require('fs'),{execFileSync:x}=require('child_process');for(const d of ['.','src','public/js','tests','tests/e2e'])for(const f of fs.readdirSync(d))if(f.endsWith('.js'))x(process.execPath,['--check',d+'/'+f],{stdio:'inherit'});console.log('All scripts parse.')\"",
+    "test": "node --test tests/*.test.js",
+    "test:e2e": "node --test --test-concurrency=1 tests/e2e/*.test.js"
   },
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "bcryptjs": "^2.4.3",
+    "cloudinary": "^2.5.1",
     "connect-pg-simple": "^10.0.0",
     "dotenv": "^16.4.7",
-    "express": "^5.3.0",
+    "express": "^5.1.0",
     "express-rate-limit": "^7.5.0",
     "express-session": "^1.18.1",
     "helmet": "^8.0.0",
+    "multer": "^2.0.0",
+    "nodemailer": "^10.6.7",
     "pg": "^8.13.1"
   }
 }
