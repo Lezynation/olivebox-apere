@@ -5,7 +5,10 @@ const bcrypt = require('bcryptjs');
 const rateLimit = require('express-rate-limit');
 const { config, pool, tx, httpError, asyncRoute, text, emailValue, validEmail, validNewPassword, PASSWORD_RULE, normalisePhone, validPhone, sha256, makeToken, audit, hasMailer, queueMail } = require('./core');
 
-const COOKIE = 'olivebox.v2.sid';
+const CUSTOMER_COOKIE = 'olivebox.customer.sid';
+const STAFF_COOKIE = 'olivebox.staff.sid';
+// Backwards-compatible export for any local tooling that still imports COOKIE.
+const COOKIE = CUSTOMER_COOKIE;
 const STAFF_ROLES = ['admin', 'operations_manager', 'catalogue_manager', 'sourcing_operator', 'finance', 'customer_support'];
 const ROLE_NAMES = { admin: 'Administrator', operations_manager: 'Operations manager', catalogue_manager: 'Catalogue manager', sourcing_operator: 'Sourcing operator', finance: 'Finance', customer_support: 'Customer support' };
 // Compared against when an email is unknown, so response time does not reveal whether an account exists.
@@ -138,14 +141,20 @@ async function changePassword(req, user) {
 }
 
 function register(app) {
-  app.get('/api/v2/security/csrf', asyncRoute(async (req, res) => {
+  const issueCsrf = asyncRoute(async (req, res) => {
     if (!req.session.csrfToken) req.session.csrfToken = crypto.randomBytes(32).toString('hex');
     await new Promise((resolve, reject) => req.session.save(e => (e ? reject(e) : resolve())));
     res.json({ csrfToken: req.session.csrfToken });
-  }));
+  });
+  app.get('/api/v2/security/csrf', issueCsrf); // customer session
+  app.get('/api/v2/auth/staff/csrf', issueCsrf); // staff session
   app.get('/api/v2/auth/me', asyncRoute(async (req, res) => {
     const user = await currentUser(req);
     res.json({ user: user ? safeUser(user) : null, csrfToken: req.session?.csrfToken || null, emailVerificationRequired: config.EMAIL_VERIFICATION_REQUIRED });
+  }));
+  app.get('/api/v2/auth/staff/me', asyncRoute(async (req, res) => {
+    const user = await currentUser(req);
+    res.json({ user: isStaff(user) ? safeUser(user) : null, csrfToken: req.session?.csrfToken || null, emailVerificationRequired: false });
   }));
   app.post('/api/v2/auth/customer/register', limits.register, asyncRoute(async (req, res) => {
     const name = text(req.body.name, 140), email = emailValue(req.body.email), phone = normalisePhone(req.body.phone), password = req.body.password;
@@ -177,12 +186,15 @@ function register(app) {
     const user = await signIn(req, true);
     res.json({ user: safeUser(user), csrfToken: await establishSession(req, user), message: 'Signed in.' });
   }));
-  app.post('/api/v2/auth/logout', asyncRoute(async (req, res) => {
+  const logout = cookieName => asyncRoute(async (req, res) => {
     await new Promise((resolve, reject) => req.session.destroy(e => (e ? reject(e) : resolve())));
-    res.clearCookie(COOKIE, { httpOnly: true, secure: config.IS_PROD, sameSite: 'lax', path: '/', domain: config.COOKIE_DOMAIN || undefined });
+    res.clearCookie(cookieName, { httpOnly: true, secure: config.IS_PROD, sameSite: 'lax', path: '/', domain: config.COOKIE_DOMAIN || undefined });
     res.json({ ok: true });
-  }));
-  app.post('/api/v2/auth/forgot-password', limits.forgotIp, limits.forgotAccount, asyncRoute(async (req, res) => {
+  });
+  app.post('/api/v2/auth/logout', logout(CUSTOMER_COOKIE));
+  app.post('/api/v2/auth/staff/logout', logout(STAFF_COOKIE));
+
+  const forgotPassword = asyncRoute(async (req, res) => {
     const email = emailValue(req.body.email);
     if (!validEmail(email)) throw httpError(400, 'Enter a valid email address.');
     res.json({ message: hasMailer() ? 'If that address has an account, a reset link is on its way. It works for one hour.' : 'Password reset by email is not available yet. Please contact Olive Box for help.' });
@@ -194,7 +206,9 @@ function register(app) {
       const token = await createEmailToken(rows[0].id, 'reset_password', 1);
       queueMail(email, 'Reset your Olive Box password', [`Hello ${rows[0].full_name},`, 'Use this link to choose a new password. It works once, for one hour.', 'If you did not ask for this, you can ignore this email.'], { url: `${config.APP_BASE_URL}/reset-password?token=${encodeURIComponent(token)}`, label: 'Choose a new password' });
     } catch (e) { console.error('Password reset could not be prepared:', e.message); }
-  }));
+  });
+  app.post('/api/v2/auth/forgot-password', limits.forgotIp, limits.forgotAccount, forgotPassword);
+  app.post('/api/v2/auth/staff/forgot-password', limits.forgotIp, limits.forgotAccount, forgotPassword);
   app.post('/api/v2/auth/reset-password', limits.reset, asyncRoute(async (req, res) => {
     if (!validNewPassword(req.body.password)) throw httpError(400, PASSWORD_RULE);
     const hash = await bcrypt.hash(req.body.password, 12);
@@ -221,4 +235,4 @@ function register(app) {
   app.post('/api/v2/customer/password', requireCustomer, limits.password, asyncRoute(async (req, res) => { await changePassword(req, req.user); res.json({ message: 'Password changed. Other devices have been signed out.' }); }));
   app.post('/api/v2/admin/password', requireStaff(), limits.password, asyncRoute(async (req, res) => { await changePassword(req, req.user); res.json({ message: 'Password changed. Other devices have been signed out.' }); }));
 }
-module.exports = { COOKIE, STAFF_ROLES, ROLE_NAMES, limits, sameOriginOnly, csrfGuard, currentUser, isShopper, isStaff, requireCustomer, requireStaff, revokeSessions, register, safeUser };
+module.exports = { COOKIE, CUSTOMER_COOKIE, STAFF_COOKIE, STAFF_ROLES, ROLE_NAMES, limits, sameOriginOnly, csrfGuard, currentUser, isShopper, isStaff, requireCustomer, requireStaff, revokeSessions, register, safeUser };

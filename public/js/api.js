@@ -4,6 +4,8 @@
   // A page change that overtakes a running transition is normal, not an error.
   for (const e of ['pageswap', 'pagereveal']) addEventListener(e, ({ viewTransition: v }) => { if (v) for (const p of [v.ready, v.finished, v.updateCallbackDone]) p?.catch(() => {}); });
   const OB = window.OB = window.OB || {};
+  // Set to 'staff' by the operations entry scripts before the first API call; customer is the default.
+  OB.sessionScope = OB.sessionScope || 'customer';
   const fail = (message, extra) => Object.assign(new Error(message), extra);
   async function call(url, options) {
     try { return await fetch(url, { credentials: 'same-origin', ...options }); }
@@ -11,7 +13,8 @@
   }
   async function token() {
     if (csrf) return csrf;
-    const r = await call('/api/v2/security/csrf', { headers: { Accept: 'application/json' } });
+    const csrfPath = OB.sessionScope === 'staff' ? '/api/v2/auth/staff/csrf' : '/api/v2/security/csrf';
+    const r = await call(csrfPath, { headers: { Accept: 'application/json' } });
     csrf = (await r.json().catch(() => ({}))).csrfToken;
     if (!csrf) throw fail('We could not start a secure session. Reload the page and try again.');
     return csrf;
@@ -72,7 +75,10 @@
   const photo = (url, name, small) => (url ? `<img src="${esc(url)}" alt="${small ? '' : esc(name)}" loading="lazy" decoding="async" ${small ? 'data-small' : ''} data-n="${esc(name)}">` : noPhoto(small, name));
   document.addEventListener('error', e => { if (e.target.tagName === 'IMG' && e.target.dataset.n !== undefined) { const s = document.createElement('span'); s.innerHTML = noPhoto('small' in e.target.dataset, e.target.dataset.n); e.target.replaceWith(s.firstElementChild); } }, true);
   document.querySelectorAll('.pass').forEach(p => { const b = document.createElement('button'), i = p.querySelector('input'); b.type = 'button'; b.textContent = 'Show'; b.setAttribute('aria-label', 'Show password'); b.addEventListener('click', () => { const on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.textContent = on ? 'Hide' : 'Show'; b.setAttribute('aria-label', on ? 'Hide password' : 'Show password'); }); p.append(b); });
-  const signOut = to => request('/api/v2/auth/logout', { method: 'POST', body: {} }).catch(() => {}).finally(() => location.replace(to));
+  const signOut = to => {
+    const path = OB.sessionScope === 'staff' ? '/api/v2/auth/staff/logout' : '/api/v2/auth/logout';
+    return request(path, { method: 'POST', body: {} }).catch(() => {}).finally(() => location.replace(to));
+  };
   const tint = c => String(c || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-');
   Object.assign(OB, { tint, request, esc, money: v => `₦${nf.format(Number(v || 0))}`, qty: v => nf.format(Number(v)), day, time, toast, busy, dialog, head, ask, photo, signOut });
 })();

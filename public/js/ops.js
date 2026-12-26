@@ -25,5 +25,5 @@
   new MutationObserver(() => view.querySelectorAll('tr[data-go]:not([tabindex])').forEach(r => { r.tabIndex = 0; })).observe(view, { childList: true, subtree: true });
   window.addEventListener('hashchange', () => show());
   setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('dialog[open]') && !OPS.arg && ['home', 'orders', 'help'].includes(OPS.page) && !view.contains(document.activeElement)) OPS.refresh(); }, 45000);
-  OB.request('/api/v2/auth/me').then(d => { if (!d.user || !ROLES[d.user.role]) return location.replace('/ops'); OPS.me = d.user; $('me').textContent = `${d.user.name}, ${ROLES[d.user.role]}`; return show(); }).catch(e => { view.innerHTML = `<div class="box empty"><p>${esc(e.message)}</p></div>`; });
+  OB.request('/api/v2/auth/staff/me').then(d => { if (!d.user || !ROLES[d.user.role]) return location.replace('/ops'); OPS.me = d.user; $('me').textContent = `${d.user.name}, ${ROLES[d.user.role]}`; return show(); }).catch(e => { view.innerHTML = `<div class="box empty"><p>${esc(e.message)}</p></div>`; });
 })();

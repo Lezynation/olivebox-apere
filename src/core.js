@@ -25,7 +25,9 @@ const config = {
   QUOTE_WINDOW_HOURS: clamp(env.ORDER_QUOTE_WINDOW_HOURS, 1, 168, 24),
   PAYSTACK_SECRET_KEY: (env.PAYSTACK_SECRET_KEY || '').trim(),
   PAYSTACK_CURRENCY: (env.PAYSTACK_CURRENCY || 'NGN').trim().toUpperCase() || 'NGN',
-  CLOUDINARY_READY: !!(env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET)
+  CLOUDINARY_READY: !!(env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET),
+  BREVO_API_KEY: (env.BREVO_API_KEY || '').trim(),
+  MAIL_FROM: (env.MAIL_FROM || 'Olive Box <no-reply@olivebox.ng>').trim()
 };
 config.PAYSTACK_CALLBACK_URL = (env.PAYSTACK_CALLBACK_URL || `${config.APP_BASE_URL}/payment/callback`).trim();
 if (!env.DATABASE_URL) throw new Error('DATABASE_URL is required.');
@@ -111,19 +113,47 @@ async function audit(actorId, action, entityType, entityId, before, after, req, 
 }
 
 // ---- email ----
+// Brevo's HTTPS API works on Render Free; SMTP remains available as a fallback on local/paid deployments.
 let mailer = null;
 if (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASSWORD) {
   mailer = nodemailer.createTransport({ host: env.SMTP_HOST, port: Number(env.SMTP_PORT || 587), secure: String(env.SMTP_SECURE || 'false') === 'true', auth: { user: env.SMTP_USER, pass: env.SMTP_PASSWORD }, connectionTimeout: 15000, socketTimeout: 20000 });
 }
+function parseMailSender(value) {
+  const input = String(value || config.MAIL_FROM).trim();
+  const match = input.match(/^(.*?)\s*<([^<>]+)>$/);
+  return match
+    ? { name: match[1].replace(/^\"|\"$/g, '').trim() || 'Olive Box', email: match[2].trim() }
+    : { name: 'Olive Box', email: input };
+}
 async function sendMail(to, subject, paragraphs, action) {
-  if (!mailer) return false;
   const body = paragraphs.map(p => `<p style="margin:0 0 14px">${escapeHtml(p)}</p>`).join('');
   const button = action ? `<p style="margin:22px 0"><a href="${escapeHtml(action.url)}" style="background:#0b3b2c;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold">${escapeHtml(action.label)}</a></p><p style="margin:0 0 14px;font-size:13px;color:#5c6f66">Or open this link: ${escapeHtml(action.url)}</p>` : '';
   const html = `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#0c1f18;max-width:560px">${body}${button}<p style="margin:24px 0 0;font-size:13px;color:#5c6f66">Olive Box, delivered by Apere</p></div>`;
-  await mailer.sendMail({ from: env.MAIL_FROM || 'Olive Box <no-reply@olivebox.ng>', to, subject, html, text: [...paragraphs, action ? action.url : ''].join('\n\n') });
+  const textContent = [...paragraphs, action ? action.url : ''].filter(Boolean).join('\n\n');
+
+  if (config.BREVO_API_KEY) {
+    const sender = parseMailSender(config.MAIL_FROM);
+    if (!validEmail(sender.email)) throw new Error('MAIL_FROM must contain a valid, verified sender email address.');
+    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: { accept: 'application/json', 'api-key': config.BREVO_API_KEY, 'content-type': 'application/json' },
+      body: JSON.stringify({ sender, to: [{ email: to }], subject, htmlContent: html, textContent }),
+      signal: AbortSignal.timeout(15000)
+    });
+    if (!response.ok) {
+      let detail = '';
+      try { const data = await response.json(); detail = [data.code, data.message].filter(Boolean).join(': ').slice(0, 240); } catch { /* provider returned no JSON detail */ }
+      console.error(`Brevo transactional email failed (HTTP ${response.status})${detail ? `: ${detail}` : ''}`);
+      throw new Error(`Brevo rejected the email (HTTP ${response.status}). Check the API key and verified sender in Brevo.`);
+    }
+    return true;
+  }
+
+  if (!mailer) return false;
+  await mailer.sendMail({ from: config.MAIL_FROM, to, subject, html, text: textContent });
   return true;
 }
 // Fire-and-forget: email trouble must never fail or slow down the customer's action, or reveal whether an account exists.
 const queueMail = (...args) => afterCommit(() => sendMail(...args));
 
-module.exports = { config, pool, tx, afterCommit, httpError, asyncRoute, text, emailValue, validEmail, validNewPassword, PASSWORD_RULE, money, naira, isUUID, idParam, normalisePhone, validPhone, num, round3, followsStep, sha256, makeToken, escapeHtml, slugify, parseJson, setting, storeOpen, audit, hasMailer: () => !!mailer, sendMail, queueMail, cloudinary };
+module.exports = { config, pool, tx, afterCommit, httpError, asyncRoute, text, emailValue, validEmail, validNewPassword, PASSWORD_RULE, money, naira, isUUID, idParam, normalisePhone, validPhone, num, round3, followsStep, sha256, makeToken, escapeHtml, slugify, parseJson, setting, storeOpen, audit, hasMailer: () => !!(config.BREVO_API_KEY || mailer), sendMail, queueMail, cloudinary };

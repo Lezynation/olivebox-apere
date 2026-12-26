@@ -1,5 +1,6 @@
 'use strict';
 (() => {
+  OB.sessionScope = 'staff';
   const { esc, icon } = OB;
   const ROLES = { admin: 'Administrator', operations_manager: 'Operations manager', catalogue_manager: 'Catalogue manager', sourcing_operator: 'Sourcing operator', finance: 'Finance', customer_support: 'Customer support' };
   const STATUS = { submitted: ['New order', 'wait'], reviewing: ['Being reviewed', 'wait'], amended_pending_customer: ['Quote sent', 'info'], awaiting_payment: ['Awaiting payment', 'info'], confirmed: ['Paid', 'good'], sourcing: ['Sourcing', 'good'], picking: ['Picking', 'good'], packed: ['Packed', 'good'], out_for_delivery: ['Out for delivery', 'info'], delivered: ['Delivered', ''], cancelled: ['Cancelled', ''], cancellation_requested: ['Cancellation requested', 'bad'] };

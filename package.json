@@ -1,6 +1,6 @@
 {
   "name": "olivebox-apere",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "private": true,
   "description": "Authentication-first Olive Box customer platform and Apere fulfilment back office",
   "main": "server.js",

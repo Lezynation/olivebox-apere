@@ -11,6 +11,7 @@ const helmet = require('helmet');
 const multer = require('multer');
 const { config, pool, text, emailValue, validEmail, asyncRoute } = require('./src/core');
 const auth = require('./src/auth');
+const { isStaffSessionRequest } = require('./src/session-scope');
 const pages = require('./src/pages');
 const { maybeSweep } = require('./src/sweep');
 const { buildBalancedBasket } = require('./src/basket-engine');
@@ -36,13 +37,21 @@ app.use(express.json({ limit: '300kb' }));
 app.use((req, _res, next) => { if (!Buffer.isBuffer(req.body) && (!req.body || typeof req.body !== 'object' || Array.isArray(req.body))) req.body = {}; next(); });
 
 const PgSession = connectPgSimple(session);
-const sessions = session({
-  name: auth.COOKIE,
-  store: new PgSession({ pool, tableName: 'ob_sessions', createTableIfMissing: false, pruneSessionInterval: 900 }),
+const sessionStore = new PgSession({ pool, tableName: 'ob_sessions', createTableIfMissing: false, pruneSessionInterval: 900 });
+const makeSessionMiddleware = name => session({
+  name,
+  store: sessionStore,
   secret: config.SESSION_SECRET, resave: false, saveUninitialized: false, rolling: true,
   cookie: { httpOnly: true, secure: config.IS_PROD, sameSite: 'lax', path: '/', domain: config.COOKIE_DOMAIN || undefined, maxAge: 8 * 60 * 60 * 1000 }
 });
-app.use((req, res, next) => (req.path === '/api/v2/webhooks/paystack' ? next() : sessions(req, res, next)));
+// The portals share one origin but must not share one login cookie/session.
+const customerSessions = makeSessionMiddleware(auth.CUSTOMER_COOKIE);
+const staffSessions = makeSessionMiddleware(auth.STAFF_COOKIE);
+app.use((req, res, next) => {
+  if (req.path === '/api/v2/webhooks/paystack') return next();
+  const middleware = isStaffSessionRequest(req.path) ? staffSessions : customerSessions;
+  middleware(req, res, next);
+});
 
 app.use('/api/v2', (req, res, next) => {
   res.set('Cache-Control', 'no-store');

@@ -7,27 +7,109 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { Pool } = require('pg');
+const { isStaffSessionRequest } = require('../../src/session-scope');
 const url = process.env.TEST_DATABASE_URL || '';
 let safe = false; try { const u = new URL(url); safe = ['localhost', '127.0.0.1'].includes(u.hostname) && /test/.test(u.pathname); } catch { /* not set */ }
 const PORT = 4600 + Math.floor(Math.random() * 300), BASE = `http://localhost:${PORT}`, FAKE = `http://127.0.0.1:${PORT + 1000}`, SECRET = 'sk_test_fake', MAIL = path.join(os.tmpdir(), `ob-mail-${PORT}.log`);
-
 class Client {
-  constructor(ip) { this.jar = {}; this.csrf = null; this.ip = ip; }
+  constructor(ip) {
+    this.sessions = {
+      customer: { jar: {}, csrf: null },
+      staff: { jar: {}, csrf: null }
+    };
+    this.ip = ip;
+  }
+  get csrf() {
+    return this.sessions.customer.csrf;
+  }
+  scope(u) {
+    return isStaffSessionRequest(u) ? 'staff' : 'customer';
+  }
+
   async raw(method, u, body, headers = {}) {
-    const h = { accept: 'application/json', cookie: Object.entries(this.jar).map(([k, v]) => `${k}=${v}`).join('; '), ...(this.ip ? { 'x-forwarded-for': this.ip } : {}), ...headers };
-    if (body !== undefined && typeof body !== 'string' && !(body instanceof FormData) && !Buffer.isBuffer(body)) { h['content-type'] = 'application/json'; body = JSON.stringify(body); }
-    const r = await fetch(BASE + u, { method, headers: h, body, redirect: 'manual' });
-    for (const c of r.headers.getSetCookie()) { const [k, ...v] = c.split(';')[0].split('='); this.jar[k] = v.join('='); }
-    const t = await r.text(); let data; try { data = JSON.parse(t); } catch { data = t; }
-    if (data?.csrfToken) this.csrf = data.csrfToken; else if (r.status === 401) this.csrf = null;
+    const session = this.sessions[this.scope(u)];
+    const h = {
+      accept: 'application/json',
+      cookie: Object.entries(session.jar)
+        .map(([k, v]) => `${k}=${v}`)
+        .join('; '),
+      ...(this.ip ? { 'x-forwarded-for': this.ip } : {}),
+      ...headers
+    };
+
+    if (
+      body !== undefined &&
+      typeof body !== 'string' &&
+      !(body instanceof FormData) &&
+      !Buffer.isBuffer(body)
+    ) {
+      h['content-type'] = 'application/json';
+      body = JSON.stringify(body);
+    }
+
+    const r = await fetch(BASE + u, {
+      method,
+      headers: h,
+      body,
+      redirect: 'manual'
+    });
+
+    for (const c of r.headers.getSetCookie()) {
+      const [k, ...v] = c.split(';')[0].split('=');
+      session.jar[k] = v.join('=');
+    }
+
+    const t = await r.text();
+    let data;
+    try {
+      data = JSON.parse(t);
+    } catch {
+      data = t;
+    }
+
+    if (data?.csrfToken) session.csrf = data.csrfToken;
+    else if (r.status === 401) session.csrf = null;
+
     return { status: r.status, data, headers: r.headers };
   }
-  async send(method, u, body) { if (!this.csrf) await this.raw('GET', '/api/v2/security/csrf'); return this.raw(method, u, body, { origin: BASE, 'x-csrf-token': this.csrf }); }
-  get(u) { return this.raw('GET', u); }
-  post(u, b = {}) { return this.send('POST', u, b); }
-  patch(u, b = {}) { return this.send('PATCH', u, b); }
-  put(u, b = {}) { return this.send('PUT', u, b); }
-  del(u) { return this.send('DELETE', u, {}); }
+
+  async send(method, u, body) {
+    const scope = this.scope(u);
+    const session = this.sessions[scope];
+
+    const csrfUrl = scope === 'staff'
+      ? '/api/v2/auth/staff/csrf'
+      : '/api/v2/security/csrf';
+
+    if (!session.csrf) {
+      await this.raw('GET', csrfUrl);
+    }
+
+    return this.raw(method, u, body, {
+      origin: BASE,
+      'x-csrf-token': session.csrf
+    });
+  }
+
+  get(u) {
+    return this.raw('GET', u);
+  }
+
+  post(u, b = {}) {
+    return this.send('POST', u, b);
+  }
+
+  patch(u, b = {}) {
+    return this.send('PATCH', u, b);
+  }
+
+  put(u, b = {}) {
+    return this.send('PUT', u, b);
+  }
+
+  del(u) {
+    return this.send('DELETE', u, {});
+  }
 }
 const db = safe ? new Pool({ connectionString: url, max: 3 }) : null;
 let child;
