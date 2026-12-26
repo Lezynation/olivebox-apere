@@ -3,6 +3,7 @@
 const crypto = require('node:crypto');
 const { AsyncLocalStorage } = require('node:async_hooks');
 const nodemailer = require('nodemailer');
+const { sendResendEmail } = require('./resend');
 const cloudinary = require('cloudinary').v2;
 const { Pool, types } = require('pg');
 const { roundMoney } = require('./basket-engine');
@@ -26,8 +27,9 @@ const config = {
   PAYSTACK_SECRET_KEY: (env.PAYSTACK_SECRET_KEY || '').trim(),
   PAYSTACK_CURRENCY: (env.PAYSTACK_CURRENCY || 'NGN').trim().toUpperCase() || 'NGN',
   CLOUDINARY_READY: !!(env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET),
-  BREVO_API_KEY: (env.BREVO_API_KEY || '').trim(),
-  MAIL_FROM: (env.MAIL_FROM || 'Olive Box <no-reply@olivebox.ng>').trim()
+  RESEND_API_KEY: (env.RESEND_API_KEY || '').trim(),
+  BREVO_API_KEY: (env.BREVO_API_KEY || '').trim(), // Legacy fallback; Resend takes priority.
+  MAIL_FROM: (env.MAIL_FROM || 'Olive Box <no-reply@mail.olivebox.ng>').trim()
 };
 config.PAYSTACK_CALLBACK_URL = (env.PAYSTACK_CALLBACK_URL || `${config.APP_BASE_URL}/payment/callback`).trim();
 if (!env.DATABASE_URL) throw new Error('DATABASE_URL is required.');
@@ -131,6 +133,13 @@ async function sendMail(to, subject, paragraphs, action) {
   const html = `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#0c1f18;max-width:560px">${body}${button}<p style="margin:24px 0 0;font-size:13px;color:#5c6f66">Olive Box, delivered by Apere</p></div>`;
   const textContent = [...paragraphs, action ? action.url : ''].filter(Boolean).join('\n\n');
 
+  // Prefer Resend's HTTPS API. This works on Render Free without SMTP ports.
+  if (config.RESEND_API_KEY) {
+    await sendResendEmail({ apiKey: config.RESEND_API_KEY, from: config.MAIL_FROM, to, subject, html, text: textContent });
+    return true;
+  }
+
+  // Keep Brevo as a temporary fallback for deployments that have not moved to Resend yet.
   if (config.BREVO_API_KEY) {
     const sender = parseMailSender(config.MAIL_FROM);
     if (!validEmail(sender.email)) throw new Error('MAIL_FROM must contain a valid, verified sender email address.');
@@ -156,4 +165,4 @@ async function sendMail(to, subject, paragraphs, action) {
 // Fire-and-forget: email trouble must never fail or slow down the customer's action, or reveal whether an account exists.
 const queueMail = (...args) => afterCommit(() => sendMail(...args));
 
-module.exports = { config, pool, tx, afterCommit, httpError, asyncRoute, text, emailValue, validEmail, validNewPassword, PASSWORD_RULE, money, naira, isUUID, idParam, normalisePhone, validPhone, num, round3, followsStep, sha256, makeToken, escapeHtml, slugify, parseJson, setting, storeOpen, audit, hasMailer: () => !!(config.BREVO_API_KEY || mailer), sendMail, queueMail, cloudinary };
+module.exports = { config, pool, tx, afterCommit, httpError, asyncRoute, text, emailValue, validEmail, validNewPassword, PASSWORD_RULE, money, naira, isUUID, idParam, normalisePhone, validPhone, num, round3, followsStep, sha256, makeToken, escapeHtml, slugify, parseJson, setting, storeOpen, audit, hasMailer: () => !!(config.RESEND_API_KEY || config.BREVO_API_KEY || mailer), sendMail, queueMail, cloudinary };
