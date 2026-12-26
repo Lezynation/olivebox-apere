@@ -14,6 +14,8 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: RESEND_API_KEY
+        sync: false
       - key: BREVO_API_KEY
         sync: false
       - key: DATABASE_URL
@@ -41,7 +43,7 @@ services:
       - key: SMTP_PASSWORD
         sync: false
       - key: MAIL_FROM
-        value: Olive Box <no-reply@olivebox.ng>
+        value: Olive Box <no-reply@mail.olivebox.ng>
       - key: CLOUDINARY_CLOUD_NAME
         sync: false
       - key: CLOUDINARY_API_KEY
