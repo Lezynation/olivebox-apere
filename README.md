@@ -56,9 +56,15 @@ The store is deliberately closed by default and the catalogue starts empty. Befo
 
 Product image uploads need `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET`. Uploads are limited to one JPG, PNG or WEBP image up to 5 MB and the server checks the image signature. Storefronts use the exact saved image URL; there is no automatic image guessing or AI-generated product image. A staff member may also save an approved HTTPS image URL directly on a product.
 
-### Email — SMTP
+### Email — Resend
 
-Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` and `MAIL_FROM` to enable password-reset and verification email. Before public launch, configure and test a transactional email provider. Set `EMAIL_VERIFICATION_REQUIRED=true` only after email delivery works. Render free web services cannot send SMTP traffic over ports 25, 465 or 587; use an email provider's supported HTTP API or an allowed SMTP submission port/provider configuration, or use a paid service where appropriate.
+Use Resend for transactional email on Render. Add and verify `mail.olivebox.ng` in Resend, then configure these Render environment variables:
+
+- `RESEND_API_KEY` — a Resend API key with sending access, restricted to `mail.olivebox.ng`.
+- `MAIL_FROM=Olive Box <no-reply@mail.olivebox.ng>`
+- `APP_BASE_URL=https://olivebox.ng`
+
+The application sends email through Resend's HTTPS API, so it does not depend on outbound SMTP ports. The existing Brevo API and SMTP integrations remain as temporary fallbacks when `RESEND_API_KEY` is not configured. Set `EMAIL_VERIFICATION_REQUIRED=true` only after a registration verification email and a password-reset email have both been received and tested.
 
 ### Payments — Paystack
 
