@@ -47,6 +47,6 @@ test('reports a useful error when Resend rejects a message', async () => {
       status: 403,
       json: async () => ({ name: 'validation_error', message: 'The sender is not verified.' })
     })),
-    /Resend rejected the email (HTTP 403): The sender is not verified\./
+    /Resend rejected the email \\(HTTP 403\\): The sender is not verified\\./
   );
 });
